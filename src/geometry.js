@@ -21,19 +21,13 @@ export const SENSOR = Object.freeze({
   zBottom: -100,
 });
 
-export const DEFAULT_STATE = Object.freeze({
+/** Default straight track (physical µm and degrees). Camera and UI defaults live in main.js. */
+export const DEFAULT_TRACK = Object.freeze({
   x0: -620,
   y0: 125,
   z0: 600,
   thetaX: 28,
   thetaY: -8,
-  azimuth: 35,
-  elevation: 30,
-  zStretch: 5,
-  zoom: 1,
-  progress: 1,
-  showGrid: true,
-  showMid: true,
 });
 
 export function clamp(value, low, high) {

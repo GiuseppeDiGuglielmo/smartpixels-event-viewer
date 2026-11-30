@@ -1,5 +1,5 @@
 import {
-  SENSOR, DEFAULT_STATE, clamp, traceParticle, intersectVolume, traversedPixels,
+  SENSOR, DEFAULT_TRACK, clamp, traceParticle, intersectVolume, traversedPixels,
 } from './geometry.js';
 import { createRenderer } from './renderer.js';
 import { CAMERA_PRESETS, matchingPreset } from './sceneTransform.js';
@@ -13,7 +13,14 @@ const mapCanvas = el('map2d');
 
 // Display-only options live here, not in geometry.js.
 const VIEW_DEFAULTS = Object.freeze({
-  // Show panel: only the grid (DEFAULT_STATE.showGrid) starts on.
+  // Camera and scene
+  azimuth: 35,
+  elevation: 30,
+  zStretch: 5,
+  zoom: 1,
+  progress: 1,
+  // Show panel: only the grid starts on.
+  showGrid: true,
   showTraversed: false,
   showTrackOff: false,
   showTrackIn: false,
@@ -29,7 +36,7 @@ const VIEW_DEFAULTS = Object.freeze({
   markMid: false,
   markExit: false,
 });
-const state = { ...DEFAULT_STATE, ...VIEW_DEFAULTS, ...DATA_DEFAULTS, animating: false };
+const state = { ...DEFAULT_TRACK, ...VIEW_DEFAULTS, ...DATA_DEFAULTS, animating: false };
 let ELEVATION_MIN = -89; // the legacy 2D fallback narrows this to 5..85
 let ELEVATION_MAX = 89;
 let ZOOM_MIN = 0.3; // the legacy 2D fallback narrows this to 0.45..5
@@ -307,7 +314,7 @@ function attachNumericField(id, min, max) {
   input.addEventListener('change', () => {
     // An empty number control must not silently become zero.
     const parsed = input.value.trim() === '' ? NaN : Number(input.value);
-    state[id] = clamp(Number.isFinite(parsed) ? parsed : DEFAULT_STATE[id], min, max);
+    state[id] = clamp(Number.isFinite(parsed) ? parsed : { ...DEFAULT_TRACK, ...VIEW_DEFAULTS }[id], min, max);
     input.value = String(state[id]);
     stop();
     state.progress = 1;
@@ -410,7 +417,7 @@ function bindControls() {
 
   // 3D framing: whole sensor, or close on the track's impact point.
   const showFullScene = () => {
-    state.zoom = DEFAULT_STATE.zoom;
+    state.zoom = VIEW_DEFAULTS.zoom;
     renderer.setView?.('reset');
     update();
   };

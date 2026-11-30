@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SENSOR, DEFAULT_STATE, traceParticle, pixelCenter, intersectVolume, traversedPixels } from '../src/geometry.js';
+import { SENSOR, DEFAULT_TRACK, traceParticle, pixelCenter, intersectVolume, traversedPixels } from '../src/geometry.js';
 import {
   FULL_WINDOW, MAP_FITS, CROSSED_COLOR, CENTER_X, CENTER_Y, crossingMarkers, mapWindow, mapTransform, pickPixel, tickStep, drawPixelMap,
   zoomWindow, panWindow, canPan, axisTicks, indexStep, gridLines, axisBaselines,
@@ -9,7 +9,7 @@ import {
 const close = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol, `expected ${a} ≈ ${b}`);
 
 test('crossing markers are the top, midplane and exit-plane points of the trace', () => {
-  const trace = traceParticle(DEFAULT_STATE);
+  const trace = traceParticle(DEFAULT_TRACK);
   const [top, mid, exit] = crossingMarkers(trace);
   assert.deepEqual([top.key, mid.key, exit.key], ['top', 'mid', 'exit']);
   assert.deepEqual([top.z, mid.z, exit.z], [0, -50, -100]);
@@ -58,7 +58,7 @@ test('picking the centre of a pixel returns that pixel (no transpose)', () => {
 });
 
 test('"around the track" frames every on-sensor crossing and charged pixel', () => {
-  const trace = traceParticle(DEFAULT_STATE);
+  const trace = traceParticle(DEFAULT_TRACK);
   const charge = { sparse: { indices: Uint16Array.of(10 * 48 + 5, 180 * 48 + 40), charges: Float32Array.of(100, 50) } };
   const win = mapWindow('track', { trace, charge });
   for (const p of [trace.top, trace.mid, trace.bottom]) {
@@ -76,7 +76,7 @@ test('"around the track" frames every on-sensor crossing and charged pixel', () 
 });
 
 test('full view, and a track that misses the sensor, show the whole footprint', () => {
-  assert.deepEqual(mapWindow('full', { trace: traceParticle(DEFAULT_STATE) }), FULL_WINDOW);
+  assert.deepEqual(mapWindow('full', { trace: traceParticle(DEFAULT_TRACK) }), FULL_WINDOW);
   const miss = traceParticle({ x0: 3000, y0: 3000, z0: 100, thetaX: 0, thetaY: 0 });
   assert.deepEqual(mapWindow('track', { trace: miss }), FULL_WINDOW);
 });
@@ -114,9 +114,9 @@ const showAll = { grid: true, traversed: true, top: true, mid: true, exit: true 
 
 function drawWith(extra) {
   const { ctx, fills, strokes, lines, paints } = recordingContext();
-  const trace = traceParticle(DEFAULT_STATE);
+  const trace = traceParticle(DEFAULT_TRACK);
   drawPixelMap(ctx, 1000, 525, {
-    trace, volume: intersectVolume(DEFAULT_STATE), traversed: traversedPixels(DEFAULT_STATE), show: showAll, ...extra,
+    trace, volume: intersectVolume(DEFAULT_TRACK), traversed: traversedPixels(DEFAULT_TRACK), show: showAll, ...extra,
   });
   return { fills, strokes, lines, paints, trace };
 }
@@ -136,7 +136,7 @@ test('demo mode never paints charge colours; data mode paints exactly the charge
 test('crossing markers appear only once the animated particle reaches them', () => {
   const colours = { top: '#62f5f3', mid: '#8fc3ff', exit: '#ffa070' };
   const at = (progress) => drawWith({ mode: 'demo', progress }).strokes;
-  const trace = traceParticle(DEFAULT_STATE);
+  const trace = traceParticle(DEFAULT_TRACK);
   const [top, mid] = crossingMarkers(trace);
   assert.ok(!at(0).includes(colours.top));
   const afterTop = at((top.progress + mid.progress) / 2);
@@ -195,7 +195,7 @@ test('a charged pixel is painted exactly over its own cell (+y up, no transpose)
   const { ctx, fills } = recordingContext();
   const ix = 4; const iy = 2; // asymmetric so a transpose would move it
   const charge = { sparse: { indices: Uint16Array.of(iy * 48 + ix), charges: Float32Array.of(100) }, scale: 100, stats: {} };
-  const trace = traceParticle(DEFAULT_STATE);
+  const trace = traceParticle(DEFAULT_TRACK);
   const t = drawPixelMap(ctx, 1000, 525, { trace, mode: 'data', charge, fit: 'full', show: {} });
   const cellFill = fills.find((f) => /^rgb\(/.test(f.style));
   const [left, topEdge] = t.toCanvas(-1200 + ix * 50, -1200 + (iy + 1) * 12.5); // top-left corner: upper y edge
@@ -213,7 +213,7 @@ test('picking on a pixel boundary follows the half-open rule', () => {
 
 test('the default framing is the whole 48 × 192 array, and a square canvas shows exactly the footprint', () => {
   assert.equal(MAP_FITS[0], 'full');
-  assert.deepEqual(mapWindow(undefined, { trace: traceParticle(DEFAULT_STATE) }), FULL_WINDOW);
+  assert.deepEqual(mapWindow(undefined, { trace: traceParticle(DEFAULT_TRACK) }), FULL_WINDOW);
   const pad = { left: 56, right: 16, top: 16, bottom: 40 };
   const t = mapTransform(FULL_WINDOW, 800 + 72, 800 + 56, pad);
   close(t.scale, 800 / 2400);
@@ -284,7 +284,7 @@ test('the off-sensor and in-sensor trajectory toggles hide only their own part',
 });
 
 test('crossed pixels get a red border and no fill, and follow their toggle', () => {
-  const n = traversedPixels(DEFAULT_STATE).length;
+  const n = traversedPixels(DEFAULT_TRACK).length;
   const count = (r) => r.strokes.filter((c) => c === CROSSED_COLOR).length;
   const on = drawWith({});
   assert.equal(count(on), n);

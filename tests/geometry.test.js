@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SENSOR, DEFAULT_STATE, pixelAt, pixelCenter, traceParticle,
+  SENSOR, DEFAULT_TRACK, pixelAt, pixelCenter, traceParticle,
 } from '../src/geometry.js';
 
 const close = (actual, expected, tolerance = 1e-10) => {
@@ -66,6 +66,6 @@ test('particle starts above silicon with finite values', () => {
 });
 
 test('default demonstration has a top-surface hit', () => {
-  assert.equal(traceParticle(DEFAULT_STATE).hit, true);
+  assert.equal(traceParticle(DEFAULT_TRACK).hit, true);
 });
 
