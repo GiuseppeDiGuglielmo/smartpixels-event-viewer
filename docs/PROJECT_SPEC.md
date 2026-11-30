@@ -66,8 +66,8 @@ No actual particle/material interaction is simulated. The line is straight, with
 
 ## 6. Acceptance and tests
 
-- `npm test` passes the 9 original geometry tests plus the volume/ROI/scene-transform tests.
-- `npm run dev` serves the UI locally with no dependency installation.
+- `npm test` passes all JavaScript tests (geometry, volume/ROI, scene transform, PixelAV decoding, 2D map, colours, dev server).
+- `npm run sample` serves the UI with the 6 bundled example events, and `npm run dev` serves converted data from `data/pixelav/`; neither needs a dependency installation.
 - Starting point and angles visibly change the trajectory and numeric intercept readouts.
 - Edge handling honors the half-open footprint, and a miss has no pixel address.
 - The current layout is shown in `assets/preview-pixelav.png` (2D) and `assets/preview-3d.png` (3D); controls are described in `docs/USER_GUIDE.md`.

@@ -17,7 +17,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import importlib.util
+
 import numpy as np
+
+HAVE_PYARROW = importlib.util.find_spec("pyarrow") is not None
+needs_pyarrow = unittest.skipUnless(HAVE_PYARROW, "pyarrow not installed (pip install -r requirements.txt)")
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -88,6 +93,7 @@ def write_synthetic(path, n_events=6, n_slices=3, seed=1):
 
 
 class SyntheticRoundTrip(unittest.TestCase):
+    @needs_pyarrow
     def test_round_trip_is_exact(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "src" / "test"
@@ -115,6 +121,7 @@ class SyntheticRoundTrip(unittest.TestCase):
             pc.main([str(src.parent), "--out", str(out)])
             self.assertEqual(meta_before, (out / "test" / "part.0.meta.json").read_text())
 
+    @needs_pyarrow
     def test_incremental_reconvert_ordering_stale_and_failures(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "src" / "test"
