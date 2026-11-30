@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Browser smoke test: serves the 6 bundled example events, opens the 2D and 3D
-// views in headless Chrome and checks that the page loads without exceptions,
-// shows an event, and that the display-only Z stretch never changes the
-// physical trace. Needs Chrome (CHROME=/path overrides) and Node 22+.
+// Browser smoke test: serves the 6 bundled example events, opens the
+// 2D, 3D and barrel views in headless Chrome and checks that the page loads
+// without exceptions, shows an event, that the display-only Z stretch never
+// changes the physical trace, and that barrel tracks point away from the
+// interaction region. Needs Chrome (CHROME=/path overrides) and Node 22+.
 //
 //   npm run test:smoke
 import { spawn, spawnSync } from 'node:child_process';
@@ -37,9 +38,39 @@ const stretchCheck = [
   { expect: `${snapshot} === window.__before` },
   { set: { zStretch: 1 }, wait: 800, expect: `${snapshot} === window.__before` },
 ];
+// Barrel view: the track must move away from the interaction region for every example event,
+// with the sensor placed at the end of the barrel the track is heading toward.
+const barrelEvents = [0, 1, 2, 3, 4, 5].map((i) => ({
+  set: { eventIndex: i },
+  wait: 700,
+  expect: `(() => { const b = pixelSensorDebug.barrel; return pixelSensorDebug.event.eventIndex === ${i} && Number.isFinite(b.vertex.x) && Math.abs(b.vertex.x) < Math.abs(b.top.x) && Math.abs(b.placement.z) === 198800; })()`,
+}));
+const closeUpOnSensor = "Math.abs(pixelSensorDebug.barrelView.cameraTarget[0] - pixelSensorDebug.barrel.top.x / 1000) < 0.5";
 const runs = [
-  { name: '2D', url: base, steps: [...common, { expect: "pixelSensorDebug.state.view === '2d'" }] },
+  {
+    name: '2D',
+    url: base,
+    steps: [
+      ...common,
+      { expect: "pixelSensorDebug.state.view === '2d'" },
+      { click: 'viewBarrel', wait: 1500, expect: "pixelSensorDebug.state.view === 'barrel'" }, // opened from the toggle, not the URL
+      { click: 'view2d', wait: 500, expect: "pixelSensorDebug.state.view === '2d'" },
+    ],
+  },
   { name: '3D', url: `${base}?view=3d`, steps: [...common, { expect: "pixelSensorDebug.state.view === '3d'" }, ...stretchCheck] },
+  {
+    name: 'Barrel',
+    url: `${base}?view=barrel`,
+    steps: [...common, { expect: "pixelSensorDebug.state.view === 'barrel'" }, ...barrelEvents,
+      // The close-up must follow the sensor when stepping to an event that puts it at the other end of the barrel.
+      { set: { eventIndex: 0 }, wait: 700 },
+      { click: '#barrelPreset [data-value=sensor]', wait: 600, expect: "pixelSensorDebug.barrelView.preset === 'sensor'" },
+      { expect: closeUpOnSensor },
+      { js: 'window.__end = pixelSensorDebug.barrel.placement.z, "saved"' },
+      { set: { eventIndex: 1 }, wait: 800, expect: 'pixelSensorDebug.barrel.placement.z !== window.__end' }, // really the other end
+      { expect: "pixelSensorDebug.barrelView.placementZ === pixelSensorDebug.barrel.placement.z" },
+      { expect: closeUpOnSensor }],
+  },
 ];
 let failed = false;
 for (const run of runs) {

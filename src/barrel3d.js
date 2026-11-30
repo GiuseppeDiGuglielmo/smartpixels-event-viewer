@@ -1,0 +1,483 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
+import { SENSOR, progressAtZ } from './geometry.js';
+import {
+  BARREL, localToBarrel, localDirToBarrel, barrelTrack, barrelPointAtProgress,
+} from './barrel.js';
+import { BARREL_SCENE_SCALE as K, toBarrelScene } from './sceneTransform.js';
+import { fillPixelRgba } from './chargeColors.js';
+import { disposeTree, makeLabel } from './threeUtils.js';
+
+/**
+ * WebGL view of one sensor group on the silicon pixel barrel (R = 30 mm,
+ * L = 400 mm), with the PixelAV truth track drawn back to the beam axis.
+ *
+ * All positions come from barrel.js in physical µm and are mapped to the
+ * scene at 1 unit = 1 mm. Nothing here decides hits or pixels; no Z stretch is
+ * applied, so the 100 µm thickness is drawn true. The sensor is drawn in its
+ * own local frame (µm) inside a group whose matrix is the sensor → barrel map.
+ */
+
+const COLORS = Object.freeze({
+  shell: 0x4b78a6,
+  shellLine: 0x6f9fc6,
+  axis: 0xcfd8e3,
+  luminous: 0xff6b6b,
+  slab: 0x4b78a6,
+  slabEdge: 0x9cc4e0,
+  gridMinor: 0x9fd8f5,
+  gridAxis: 0xd6eafa,
+  particle: 0xffb050,
+  approach: 0xff9c55,
+  inSilicon: 0xfff0a0,
+  top: 0x62f5f3,
+  mid: 0x8fc3ff,
+  exit: 0xffa070,
+  dimension: 0x8fa7bd,
+});
+
+const PRESETS = Object.freeze({
+  barrel: { dir: [-0.3, 0.45, 0.84] },
+  // From inside the barrel looking radially outward at the top face, so the
+  // pads read as in the 2D map (x to the right when the sensor's x runs along the beam).
+  sensor: { dir: [-0.35, -0.8, 0.5], distance: 7.5 },
+});
+
+const mm = (um) => `${Number((um / 1000).toFixed(1))} mm`;
+const signedMm = (um) => `${um < 0 ? '−' : '+'}${Number((Math.abs(um) / 1000).toFixed(1))} mm`;
+const V = (p) => new THREE.Vector3(...toBarrelScene(p));
+
+export function createBarrelView({ frame, getState, onPresetChange }) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
+  try {
+    return setup({ renderer, frame, getState, onPresetChange });
+  } catch (error) {
+    renderer.dispose();
+    renderer.domElement.remove();
+    frame.querySelector('.barrel-labels')?.remove();
+    throw error;
+  }
+}
+
+function setup({ renderer, frame, getState, onPresetChange }) {
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.domElement.className = 'barrel-webgl';
+  renderer.domElement.tabIndex = 0;
+  renderer.domElement.setAttribute('aria-label', 'Rotatable 3D view of the silicon pixel barrel with one sensor group and the particle track back to the beam axis. Drag to rotate, right-drag or shift-drag to move, scroll to zoom, space plays.');
+  frame.prepend(renderer.domElement);
+
+  const labelRenderer = new CSS2DRenderer();
+  labelRenderer.domElement.className = 'barrel-labels';
+  frame.insertBefore(labelRenderer.domElement, renderer.domElement.nextSibling);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 4000);
+  scene.add(new THREE.AmbientLight(0xbfd6ff, 1.1));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(-60, 140, 90);
+  scene.add(sun);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.12;
+  controls.screenSpacePanning = true;
+  controls.minDistance = 0.05;
+  controls.maxDistance = 1500;
+  // The scene spans 400 mm (barrel) down to 0.1 mm (sensor thickness). OrbitControls
+  // scales the distance to the orbit target on each wheel step, so with the target
+  // fixed at the barrel centre the zoom crawls toward the beam axis and never reaches
+  // the sensor. Instead, zoom toward the cursor and, before each step, move the target
+  // to the depth of the surface under the cursor (see the wheel listener below).
+  controls.zoomToCursor = true;
+  controls.zoomSpeed = 2;
+
+  // Sensor local frame (µm) → scene (mm): columns are the images of the local unit vectors.
+  const sensorFrame = (placement) => {
+    const col = (v) => new THREE.Vector3(...toBarrelScene(localDirToBarrel(v, placement)));
+    const m = new THREE.Matrix4().makeBasis(col({ x: 1, y: 0, z: 0 }), col({ x: 0, y: 1, z: 0 }), col({ x: 0, y: 0, z: 1 }));
+    m.setPosition(V(localToBarrel({ x: 0, y: 0, z: 0 }, placement)));
+    return m;
+  };
+  let sensorCenter = new THREE.Vector3();
+
+  const texData = new Uint8Array(SENSOR.pixelsX * SENSOR.pixelsY * 4);
+  const pixelTexture = new THREE.DataTexture(texData, SENSOR.pixelsX, SENSOR.pixelsY, THREE.RGBAFormat);
+  pixelTexture.magFilter = THREE.NearestFilter;
+  pixelTexture.minFilter = THREE.LinearMipmapLinearFilter;
+  pixelTexture.generateMipmaps = true;
+  pixelTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  pixelTexture.colorSpace = THREE.SRGBColorSpace;
+  const keep = new Set([pixelTexture]);
+
+  let staticGroup = null;
+  let staticKey = '';
+  let trackGroup = null;
+  let trackKey = '';
+  let track = null; // { data: barrelTrack(...), particle, markers: [{ object, progress, flag }], sensorDot }
+  let sensorDot = null;
+  let preset = 'barrel';
+  let applyingCamera = false;
+  let dirty = true;
+  let frameHandle = null;
+  let width = 1;
+  let height = 1;
+
+  const state = () => getState();
+  const circle = (x, radius, segments = 128) => {
+    const pts = [];
+    for (let i = 0; i < segments; i++) {
+      const a = (2 * Math.PI * i) / segments;
+      pts.push(new THREE.Vector3(x * K, radius * K * Math.cos(a), radius * K * Math.sin(a)));
+    }
+    return new THREE.BufferGeometry().setFromPoints(pts);
+  };
+  const lineOf = (points, color, opacity = 1, dashed = false) => {
+    const geometry = new THREE.BufferGeometry().setFromPoints(points);
+    const material = dashed
+      ? new THREE.LineDashedMaterial({ color, transparent: true, opacity, dashSize: 4, gapSize: 3, depthWrite: false })
+      : new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
+    const line = new THREE.Line(geometry, material);
+    if (dashed) line.computeLineDistances();
+    return line;
+  };
+  const dot = (position, color, size, opacity = 1) => {
+    const geometry = new THREE.BufferGeometry().setFromPoints([position]);
+    const material = new THREE.PointsMaterial({ color, size, sizeAttenuation: false, transparent: true, opacity, depthTest: false });
+    const points = new THREE.Points(geometry, material);
+    points.renderOrder = 10;
+    return points;
+  };
+
+  /* ------------------------------------------------------------------ */
+  function buildStatic(placement) {
+    const s = state();
+    const key = `${s.showGrid}|${s.showLuminous}|${s.showBarrelLabels}|${placement.z}`;
+    if (key === staticKey) return;
+    staticKey = key;
+    sensorCenter = V(localToBarrel({ x: 0, y: 0, z: 0 }, placement));
+    if (staticGroup) { scene.remove(staticGroup); disposeTree(staticGroup, keep); }
+    staticGroup = new THREE.Group();
+    const R = BARREL.radius;
+    const H = BARREL.halfLength;
+
+    // Cylinder shell: faint surface, end rings and longitudinal lines.
+    const shell = new THREE.Mesh(
+      new THREE.CylinderGeometry(R * K, R * K, 2 * H * K, 96, 1, true),
+      new THREE.MeshBasicMaterial({ color: COLORS.shell, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    shell.rotation.z = Math.PI / 2; // cylinder axis Y → scene x (the beam)
+    shell.userData.zoomFallback = true; // the wheel zoom passes through it (see the wheel listener)
+    staticGroup.add(shell);
+    for (const x of [-H, H]) {
+      staticGroup.add(new THREE.LineLoop(circle(x, R), new THREE.LineBasicMaterial({ color: COLORS.shellLine, transparent: true, opacity: 0.8 })));
+    }
+    const rails = [];
+    for (let i = 0; i < 24; i++) {
+      const a = (2 * Math.PI * i) / 24;
+      rails.push(new THREE.Vector3(-H * K, R * K * Math.cos(a), R * K * Math.sin(a)), new THREE.Vector3(H * K, R * K * Math.cos(a), R * K * Math.sin(a)));
+    }
+    staticGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(rails), new THREE.LineBasicMaterial({ color: COLORS.shellLine, transparent: true, opacity: 0.22 })));
+
+    // Beam axis, and the luminous region along it.
+    const ext = H + 20;
+    staticGroup.add(lineOf([new THREE.Vector3(-ext * K, 0, 0), new THREE.Vector3(ext * K, 0, 0)], COLORS.axis, 0.7, true));
+    if (s.showLuminous) {
+      const lh = BARREL.luminousHalfLength;
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(BARREL.luminousRadius * K, BARREL.luminousRadius * K, 2 * lh * K, 24),
+        new THREE.MeshBasicMaterial({ color: COLORS.luminous, transparent: true, opacity: 0.5, depthWrite: false }),
+      );
+      body.rotation.z = Math.PI / 2;
+      staticGroup.add(body);
+      staticGroup.add(lineOf([new THREE.Vector3(-lh * K, 0, 0), new THREE.Vector3(lh * K, 0, 0)], COLORS.luminous, 0.9)); // stays visible when far away
+    }
+
+    // The sensor group, in its own local frame in µm.
+    const sensor = new THREE.Group();
+    sensor.matrixAutoUpdate = false;
+    sensor.matrix.copy(sensorFrame(placement));
+    const W = 2 * SENSOR.halfX;
+    const D = 2 * SENSOR.halfY;
+    const T = SENSOR.thickness;
+    const box = new THREE.BoxGeometry(W, D, T);
+    const slab = new THREE.Mesh(box, new THREE.MeshPhysicalMaterial({
+      color: COLORS.slab, transparent: true, opacity: 0.3, roughness: 0.35, metalness: 0.05, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    slab.position.z = -T / 2;
+    slab.renderOrder = 1;
+    sensor.add(slab);
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color: COLORS.slabEdge }));
+    edges.position.z = -T / 2;
+    sensor.add(edges);
+    const pads = new THREE.Mesh(
+      new THREE.PlaneGeometry(W, D),
+      new THREE.MeshBasicMaterial({ map: pixelTexture, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    pads.position.z = 0.3;
+    pads.renderOrder = 3;
+    sensor.add(pads);
+    if (s.showGrid) {
+      const minor = [];
+      const axes = [];
+      for (let col = 0; col <= SENSOR.pixelsX; col++) {
+        const x = -SENSOR.halfX + col * SENSOR.pitchX;
+        (col === SENSOR.pixelsX / 2 ? axes : minor).push(x, -SENSOR.halfY, 0, x, SENSOR.halfY, 0);
+      }
+      for (let row = 0; row <= SENSOR.pixelsY; row++) {
+        const y = -SENSOR.halfY + row * SENSOR.pitchY;
+        (row === SENSOR.pixelsY / 2 ? axes : minor).push(-SENSOR.halfX, y, 0, SENSOR.halfX, y, 0);
+      }
+      for (const [list, color, opacity] of [[minor, COLORS.gridMinor, 0.1], [axes, COLORS.gridAxis, 0.9]]) {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(list, 3));
+        const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
+        lines.position.z = 0.6;
+        lines.renderOrder = 4;
+        sensor.add(lines);
+      }
+    }
+    staticGroup.add(sensor);
+
+    // A fixed-size marker so the 2.4 mm tile can be found in the 400 mm barrel; hidden when close.
+    sensorDot = dot(sensorCenter.clone(), COLORS.top, 9, 0.55);
+    staticGroup.add(sensorDot);
+
+    if (s.showBarrelLabels) {
+      const add = (text, cls, position, center) => {
+        const label = makeLabel(text, cls, center);
+        label.position.copy(position);
+        staticGroup.add(label);
+      };
+      const edgeX = H * K;
+      add('beam axis', 'dim', new THREE.Vector3((H + 22) * K, 0, 0), [0, 0.5]);
+      add(`z = ${signedMm(-H)}`, 'tick', new THREE.Vector3(-edgeX, -R * K - 1.5, 0), [0.5, 0]);
+      add(`z = ${signedMm(H)}`, 'tick', new THREE.Vector3(edgeX, -R * K - 1.5, 0), [0.5, 0]);
+      // R dimension at the +z end ring, L dimension below the barrel.
+      staticGroup.add(lineOf([new THREE.Vector3(edgeX, 0, 0), new THREE.Vector3(edgeX, R * K, 0)], COLORS.dimension, 0.9));
+      add(`R = ${mm(R)}`, 'dim', new THREE.Vector3(edgeX, (R * K) / 2, 0), [-0.1, 0.5]);
+      const below = -R * K - 8;
+      staticGroup.add(lineOf([new THREE.Vector3(-edgeX, below, 0), new THREE.Vector3(edgeX, below, 0)], COLORS.dimension, 0.9));
+      add(`L = ${mm(2 * H)}`, 'dim', new THREE.Vector3(0, below, 0), [0.5, -0.2]);
+      if (s.showLuminous) add(`luminous region ±${mm(BARREL.luminousHalfLength)}`, 'start', new THREE.Vector3(0, -5, 0), [0.5, 0]);
+      add(`sensor ${mm(2 * SENSOR.halfX)} × ${mm(2 * SENSOR.halfY)}`, 'top', sensorCenter.clone().add(new THREE.Vector3(0, 6, 0)), [0.5, 1]);
+    }
+    scene.add(staticGroup);
+    staticGroup.updateMatrixWorld(true); // the wheel raycast may run before the next render
+  }
+
+  /* ------------------------------------------------------------------ */
+  function buildTrack(data) {
+    const s = state();
+    const key = [s.x0, s.y0, s.z0, s.thetaX, s.thetaY, data.placement.z, s.markTop, s.markMid, s.markExit, s.showBarrelLabels, s.mode, s.charge?.key].join('|');
+    if (key === trackKey) return;
+    trackKey = key;
+    if (trackGroup) { scene.remove(trackGroup); disposeTree(trackGroup, keep); }
+    trackGroup = new THREE.Group();
+    track = null;
+    fillPixelRgba(texData, s, SENSOR.pixelsX * SENSOR.pixelsY);
+    pixelTexture.needsUpdate = true;
+
+    trackGroup.add(lineOf([V(data.vertex), V(data.top)], COLORS.approach, 0.95));
+    trackGroup.add(lineOf([V(data.top), V(data.exit)], COLORS.inSilicon, 1));
+    trackGroup.add(dot(V(data.vertex), COLORS.approach, 8, 0.9));
+    if (s.showBarrelLabels && data.vertexBehind) { // a vertex downstream of the sensor (extreme tangential slope) is not labelled
+      const label = makeLabel(`vertex z = ${signedMm(data.vertex.x)}${data.impactParameter >= 50 ? ` · d₀ ${Number((data.impactParameter / 1000).toFixed(1))} mm` : ''}${data.inLuminousRegion ? '' : ' · outside luminous z-range'}`, 'start', [0.5, 1.4]);
+      label.position.copy(V(data.vertex));
+      trackGroup.add(label);
+    }
+    const markers = [];
+    const mark = (flag, p, z, color) => {
+      if (!s[flag]) return;
+      const object = dot(V(p), color, 8);
+      trackGroup.add(object);
+      markers.push({ object, progress: progressAtZ(data.trace, z) });
+    };
+    mark('markTop', data.top, SENSOR.zTop, COLORS.top);
+    mark('markMid', data.mid, SENSOR.zMid, COLORS.mid);
+    mark('markExit', data.exit, SENSOR.zBottom, COLORS.exit);
+    const particle = dot(new THREE.Vector3(), COLORS.particle, 11); // at the origin; updateDynamic sets its position
+    trackGroup.add(particle);
+    track = { data, particle, markers };
+    scene.add(trackGroup);
+  }
+
+  /** Per-frame state that follows the animation and the camera, not geometry. */
+  function updateDynamic() {
+    const s = state();
+    if (track) {
+      const at = barrelPointAtProgress(track.data, s.progress);
+      track.particle.position.copy(V(at));
+      for (const m of track.markers) m.object.visible = s.progress >= m.progress - 1e-9;
+    }
+    const distance = camera.position.distanceTo(controls.target);
+    if (sensorDot) sensorDot.visible = camera.position.distanceTo(sensorCenter) > 25;
+    const near = THREE.MathUtils.clamp(distance / 300, 0.01, 2);
+    const far = distance + 1500;
+    if (Math.abs(camera.near - near) > 1e-6 || Math.abs(camera.far - far) > 1) {
+      camera.near = near;
+      camera.far = far;
+      camera.updateProjectionMatrix();
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  function placeCamera(target, direction, distance) {
+    applyingCamera = true;
+    controls.target.copy(target);
+    camera.position.copy(target).addScaledVector(new THREE.Vector3(...direction).normalize(), distance);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(target);
+    const damping = controls.enableDamping;
+    controls.enableDamping = false;
+    controls.update(); // drop any leftover drag momentum
+    controls.enableDamping = damping;
+    applyingCamera = false;
+    dirty = true;
+  }
+
+  function setPreset(name) {
+    preset = PRESETS[name] ? name : 'barrel';
+    if (preset === 'sensor') {
+      const target = track ? V(track.data.top) : sensorCenter;
+      placeCamera(target, PRESETS.sensor.dir, PRESETS.sensor.distance);
+    } else {
+      const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+      const distance = 1.4 * Math.max((BARREL.halfLength * K + 5) / (tanV * camera.aspect), (BARREL.radius * K * 2.4) / tanV);
+      placeCamera(new THREE.Vector3(0, 0, 0), PRESETS.barrel.dir, distance);
+    }
+    onPresetChange?.(preset);
+  }
+
+  // Runs before OrbitControls' own wheel handler (capture phase). The target moves
+  // along the view axis only, so the picture does not change; the zoom step then
+  // becomes a fraction of the distance to the surface under the cursor, so the
+  // camera slows down near it and never passes through it. The barrel shell is
+  // drawn see-through, so it only counts when nothing else is under the cursor,
+  // and then its far wall: the zoom enters the barrel instead of stopping on it.
+  // Over empty space the target is left where it is.
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  const forward = new THREE.Vector3();
+  // On the parent, in the capture phase: runs before the canvas's own listeners in every browser.
+  frame.addEventListener('wheel', (event) => {
+    // Same conditions under which OrbitControls ignores the wheel (state -1 = none, e.g. not mid-drag).
+    if (event.target !== renderer.domElement || !controls.enabled || !controls.enableZoom || controls.state !== -1 || !staticGroup) return;
+    camera.updateMatrixWorld();
+    const rect = renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, 1 - ((event.clientY - rect.top) / rect.height) * 2);
+    raycaster.setFromCamera(pointer, camera);
+    const meshes = [];
+    staticGroup.traverseVisible((object) => { if (object.isMesh) meshes.push(object); });
+    const hits = raycaster.intersectObjects(meshes, false); // nearest first
+    const hit = hits.find((h) => !h.object.userData.zoomFallback) ?? hits.at(-1);
+    if (!hit) return;
+    camera.getWorldDirection(forward);
+    const depth = forward.dot(hit.point.sub(camera.position));
+    if (depth > controls.minDistance) controls.target.copy(camera.position).addScaledVector(forward, Math.min(depth, controls.maxDistance));
+  }, { capture: true, passive: true });
+
+  controls.addEventListener('start', () => {
+    if (applyingCamera || preset === 'custom') return;
+    preset = 'custom';
+    onPresetChange?.('custom');
+  });
+  // OrbitControls applies a wheel step inside its own event handler (it calls
+  // update() there), so the loop's update() sees no movement afterwards: redraw
+  // on every change instead, or the zoom shows only at the next drag or click.
+  controls.addEventListener('change', () => { dirty = true; });
+
+  /* ------------------------------------------------------------------ */
+  function loop() {
+    frameHandle = requestAnimationFrame(loop);
+    // Idle while another view is shown; redraw once on return.
+    if (frame.dataset.view !== 'barrel') { dirty = true; return; }
+    const moved = controls.update();
+    if (!dirty && !moved) return;
+    dirty = false;
+    updateDynamic();
+    renderer.render(scene, camera);
+    labelRenderer.render(scene, camera);
+  }
+
+  let placedAt = null;
+  function render() {
+    const data = barrelTrack(state()); // also decides which end of the barrel the sensor sits at
+    buildStatic(data.placement);
+    buildTrack(data);
+    // The close-up looks at the sensor: follow it when an event moves it to the other end of the barrel.
+    if (placedAt !== null && placedAt !== data.placement.z && preset === 'sensor') setPreset('sensor');
+    placedAt = data.placement.z;
+    dirty = true;
+  }
+
+  function resize() {
+    const rect = renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const first = width === 1 && height === 1;
+    width = rect.width;
+    height = rect.height;
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setSize(width, height, false);
+    labelRenderer.setSize(width, height);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    // The whole-barrel distance depends on the aspect ratio: frame at first, and again after a resize.
+    if (preset === 'barrel' || (first && preset !== 'custom')) setPreset(preset);
+    dirty = true;
+  }
+
+  function exportPNG() {
+    updateDynamic();
+    renderer.setClearColor(0x0c1729, 1);
+    renderer.render(scene, camera);
+    const url = renderer.domElement.toDataURL('image/png');
+    renderer.setClearColor(0x000000, 0);
+    renderer.render(scene, camera);
+    return url;
+  }
+
+  function dispose() {
+    cancelAnimationFrame(frameHandle);
+    controls.dispose();
+    if (staticGroup) disposeTree(staticGroup, keep);
+    if (trackGroup) disposeTree(trackGroup, keep);
+    pixelTexture.dispose();
+    renderer.dispose();
+    renderer.domElement.remove();
+    labelRenderer.domElement.remove();
+  }
+
+  renderer.domElement.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    cancelAnimationFrame(frameHandle);
+  });
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    staticKey = '';
+    trackKey = '';
+    pixelTexture.needsUpdate = true;
+    render();
+    loop();
+  });
+
+  render();
+  loop();
+
+  return {
+    kind: 'webgl',
+    element: renderer.domElement,
+    render,
+    resize,
+    setPreset,
+    preset: () => preset,
+    exportPNG,
+    dispose,
+    /** Read-only numbers for the readout and the integration checks. */
+    get track() { return track?.data ?? null; },
+    /** Camera target in mm, for the integration checks. */
+    get cameraTarget() { return controls.target.toArray(); },
+    /** Camera position in mm, for the integration checks. */
+    get cameraPosition() { return camera.position.toArray(); },
+  };
+}

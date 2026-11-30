@@ -42,11 +42,12 @@ input[type=range]{width:100%;height:24px;margin:0;accent-color:#50c9df;cursor:po
 .canvas-frame{position:relative;flex:1;min-width:0;height:100%;background:var(--surface-2)}
 /* The map's padding is 72 px across and 56 px down, so this makes its plot exactly square. */
 body[data-view="2d"] .canvas-frame{flex:none;width:min(100cqw - 96px,100cqh + 16px)}
-#scene,.scene-webgl,.map2d{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-#scene,.scene-webgl{cursor:grab;outline-offset:-3px}#scene:active,.scene-webgl:active{cursor:grabbing}#scene[hidden]{display:none}
+#scene,.scene-webgl,.barrel-webgl,.map2d{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#scene,.scene-webgl,.barrel-webgl{cursor:grab;outline-offset:-3px}#scene:active,.scene-webgl:active,.barrel-webgl:active{cursor:grabbing}#scene[hidden]{display:none}
 .map2d{cursor:crosshair;touch-action:auto;outline-offset:-3px}
 .canvas-frame:not([data-view="2d"]) .map2d{display:none}
 .canvas-frame[data-view="2d"] .scene-webgl,.canvas-frame[data-view="2d"] .scene-labels,.canvas-frame[data-view="2d"] #scene{display:none!important} /* three.js sets an inline display on its canvas */
+.canvas-frame[data-view="barrel"] .scene-webgl,.canvas-frame[data-view="barrel"] .scene-labels,.canvas-frame[data-view="barrel"] #scene,.canvas-frame:not([data-view="barrel"]) .barrel-webgl,.canvas-frame:not([data-view="barrel"]) .barrel-labels{display:none!important}
 .no-event{display:none;position:absolute;inset:0;z-index:3;align-items:center;justify-content:center;padding:var(--s4);text-align:center;color:var(--muted);background:var(--surface-2)}body[data-mode="data-pending"] .no-event{display:flex}
 
 /* Colour bar: same top and bottom margins as the map's plot. */
@@ -79,10 +80,10 @@ summary{margin:0!important;min-height:24px;line-height:24px;cursor:pointer}detai
 
 /* ---- data visibility and views ---- */
 body:not([data-mode="data"]) .data-only{display:none!important}
-body[data-view="2d"] .view-3d,body[data-view="3d"] .view-2d{display:none!important}
+body[data-view="2d"] .view-3d,body[data-view="2d"] .view-barrel,body[data-view="3d"] .view-2d,body[data-view="3d"] .view-barrel,body[data-view="barrel"] .view-2d,body[data-view="barrel"] .view-3d,body[data-view="barrel"] .no-barrel{display:none!important}
 
 /* ---- 3D labels ---- */
-.scene-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.scene-labels,.barrel-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .scene-label{font:600 11px/1.2 system-ui,sans-serif;color:#d6e8f7;background:#081625cc;border:1px solid #2e4b62;padding:3px 6px;border-radius:5px;white-space:nowrap;pointer-events:none}
 .scene-label.dim{color:#a9c2d6;background:#08162599}.scene-label.tick{font:600 10px var(--mono);color:#9fb7cb;background:transparent;border:0;padding:0}.scene-label.axis{font:800 12px var(--mono);background:transparent;border:0;padding:0}
 .scene-label.top{color:#80f7f0;border-color:#2c8a8f}.scene-label.mid{color:#9cc9ff;border-color:#33609b}.scene-label.exit{color:#ffc19a;border-color:#8f5a35}.scene-label.start{color:#ffc17c;border-color:#8f6a35}.scene-label.side{color:#f5b3e3;border-color:#8f3f7a}.scene-label.charge{color:#fde68a;border-color:#8a7a2f}

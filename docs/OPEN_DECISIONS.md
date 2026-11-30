@@ -28,3 +28,15 @@ It is shown, not corrected. The dataset uses a 3.8 T field along sensor X, so a 
 - `n_x`, `n_y`, `n_z` are described as a unit vector in the [Zenodo record](https://zenodo.org/records/17180303), but their length here ranges from 0.04 to 36. The viewer uses `cotAlpha` and `cotBeta` for the direction.
 
 See [PIXELAV_DATA.md](PIXELAV_DATA.md) for the full comparison.
+
+## 5. Barrel view: orientation, placement, luminous region
+
+The barrel view (`src/barrel.js`) needed three choices the data and the supplied sketch do not settle. Each is one constant and shown in the UI, not hidden.
+
+| Question | Current choice | Evidence and what changes it |
+|---|---|---|
+| Which sensor axis runs along the beam? | **x (50 µm)** along the beam, y around the barrel (`BARREL_SENSOR.alongBeam`) | `cotAlpha` is the x slope and the sketch's cot α = L/R is longitudinal; the PixelAV notes put the 3.8 T field (the barrel field, along the beam) parallel to sensor X. Set `'y'` to swap; the tests cover both. If wrong, the track direction and the sensor orientation in the barrel view are rotated by 90° |
+| Where does the sensor sit? | At the end of the barrel the track is heading toward, at z = ±198.8 mm, outer edge flush with the end as in the sketch (`BARREL_SENSOR.z`, `barrelPlacement`) | Needed so tracks point away from the interaction region for both signs of `cotAlpha` (the dataset covers about ±9). The sketch shows a single sensor near +z. Only the position changes, never the pixel addresses |
+| How wide is the luminous region? | Drawn 1 mm across (`BARREL.luminousRadius = 500 µm`) | The sketch marks its transverse size with "?". Drawing only: it is not used to judge a track. The impact parameter is shown instead, but it mostly reflects where the track enters the 2.4 mm tile, not a real vertex |
+
+The sensor is a flat tile tangent to the barrel (sagitta about 24 µm over 2.4 mm), and the barrel shows one sensor group, not the full tiling of the surface.

@@ -1,6 +1,7 @@
 import {
   SENSOR, DEFAULT_TRACK, clamp, traceParticle, intersectVolume, traversedPixels,
 } from './geometry.js';
+import { barrelTrack } from './barrel.js';
 import { createRenderer } from './renderer.js';
 import { CAMERA_PRESETS, matchingPreset } from './sceneTransform.js';
 import { drawPixelMap, pickPixel, zoomWindow, panWindow, canPan, MAP_FITS, AXIS_UNITS } from './pixelMap2d.js';
@@ -26,6 +27,8 @@ const VIEW_DEFAULTS = Object.freeze({
   showTrackIn: false,
   showMid: false,
   showLabels: false, // 3D dimension annotations
+  showLuminous: true, // barrel view
+  showBarrelLabels: true,
   loop: false,
   // 2D view
   view: '2d',
@@ -44,6 +47,7 @@ let ZOOM_MAX = 80;
 const DURATION_MS = 3200;
 
 let renderer = null;
+let barrelView = null; // created the first time the barrel view is opened
 let dataPanel = null;
 
 /** 3D toolbar: the active framing and direction, and the live camera angles. */
@@ -100,6 +104,14 @@ function updateReadout() {
   el('exitPosition').textContent = crossing(ray.bottom, ray.exitPixel);
   el('volumePath').textContent = volume ? `${FACE[volume.entryFace]} → ${FACE[volume.exitFace]}` : 'does not cross silicon';
   el('volumeLength').textContent = volume ? `${volume.length.toFixed(1)} µm · ${traversed.length} pixel${traversed.length === 1 ? '' : 's'}` : '—';
+  if (state.view === 'barrel') {
+    const barrel = barrelTrack(state);
+    const sign = (v) => `${v < 0 ? '−' : '+'}${Math.abs(v / 1000).toFixed(1)} mm`;
+    el('barrelVertex').textContent = sign(barrel.vertex.x);
+    el('barrelImpact').textContent = `${(barrel.impactParameter / 1000).toFixed(2)} mm`;
+    el('barrelLumi').textContent = barrel.inLuminousRegion ? 'inside' : 'outside';
+    el('barrelLumi').className = barrel.inLuminousRegion ? 'good' : 'warn';
+  }
   el('zLabel').textContent = `×${state.zStretch}`;
   el('rendererBadge').textContent = renderer?.kind === 'webgl' ? 'WebGL · Three.js' : '2D canvas fallback';
   el('timeline').value = String(Math.round(state.progress * 1000));
@@ -220,7 +232,7 @@ function mapKey(key) {
 /** Mirror the display choices into the URL so a link reopens the same view. */
 function syncUrl() {
   const params = new URLSearchParams(location.search);
-  if (state.view === '3d') params.set('view', '3d'); else params.delete('view');
+  if (state.view !== '2d') params.set('view', state.view); else params.delete('view');
   if (state.axisUnits === 'px') params.set('units', 'px'); else params.delete('units');
   if (state.mapFit === 'track') params.set('fit', 'track'); else params.delete('fit');
   const query = params.toString();
@@ -241,8 +253,33 @@ function syncLegacyControls() {
   }
 }
 
-function setView(view) {
-  state.view = view === '3d' ? '3d' : '2d';
+/** The barrel view needs WebGL; it is created the first time it is opened. */
+async function ensureBarrelView() {
+  if (barrelView) return barrelView;
+  if (renderer.kind !== 'webgl') return null;
+  try {
+    const { createBarrelView } = await import('./barrel3d.js');
+    barrelView = createBarrelView({
+      frame,
+      getState: () => state,
+      onPresetChange: (preset) => setSegment('barrelPreset', preset),
+    });
+  } catch (error) {
+    console.warn('[smartpixels-event-viewer] barrel view unavailable:', error);
+  }
+  return barrelView;
+}
+
+let viewRequest = 0;
+async function setView(view) {
+  const request = ++viewRequest;
+  let next = ['3d', 'barrel'].includes(view) ? view : '2d';
+  if (next === 'barrel') {
+    const ready = await ensureBarrelView();
+    if (request !== viewRequest) return; // a newer choice was made while the barrel view loaded
+    if (!ready) next = '3d'; // no WebGL: open the 3D view
+  }
+  state.view = next;
   frame.dataset.view = state.view;
   document.body.dataset.view = state.view;
   setSegment('viewSwitch', state.view);
@@ -250,6 +287,7 @@ function setView(view) {
   syncUrl();
   mapHover = null;
   if (state.view === '3d') renderer.resize();
+  if (state.view === 'barrel') barrelView.resize();
   update();
 }
 
@@ -258,6 +296,7 @@ function update() {
   syncCameraUi();
   updateReadout();
   if (state.view === '2d') drawMap();
+  else if (state.view === 'barrel') barrelView.render();
   else renderer.render();
 }
 
@@ -335,6 +374,7 @@ function bindControls() {
     ['traversedToggle', 'showTraversed'],
     ['trackOffToggle', 'showTrackOff'], ['trackInToggle', 'showTrackIn'],
     ['labelsToggle', 'showLabels'], ['loopToggle', 'loop'],
+    ['luminousToggle', 'showLuminous'], ['barrelLabelsToggle', 'showBarrelLabels'],
     ['markTop', 'markTop'], ['markMid', 'markMid'], ['markExit', 'markExit'],
   ]) {
     el(id).checked = !!state[key];
@@ -346,6 +386,7 @@ function bindControls() {
   }
 
   bindSegment('viewSwitch', setView);
+  bindSegment('barrelPreset', (value) => barrelView?.setPreset(value));
   bindSegment('mapFit', (value) => {
     state.mapFit = MAP_FITS.includes(value) ? value : 'full';
     state.mapZoom = null;
@@ -442,7 +483,9 @@ function bindControls() {
   el('savePng').addEventListener('click', () => {
     const url = state.view === '2d'
       ? mapCanvas.toDataURL('image/png')
-      : renderer.exportPNG ? renderer.exportPNG() : legacyCanvas.toDataURL('image/png');
+      : state.view === 'barrel'
+        ? barrelView.exportPNG()
+        : renderer.exportPNG ? renderer.exportPNG() : legacyCanvas.toDataURL('image/png');
     const link = document.createElement('a');
     link.href = url;
     link.download = `smartpixels-${state.view}-x${state.x0}-y${state.y0}-tx${state.thetaX}-ty${state.thetaY}.png`;
@@ -455,6 +498,7 @@ function bindControls() {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', '0', ' '].includes(event.key)) return;
     if (event.key === ' ') { event.preventDefault(); play(); return; }
     if (state.view === '2d') { if (mapKey(event.key)) event.preventDefault(); return; }
+    if (state.view === 'barrel') { if (event.key === '0') { event.preventDefault(); barrelView.setPreset('barrel'); } return; } // the mouse orbits; 0 reframes
     event.preventDefault();
     if (event.key === '0') { showFullScene(); return; }
     const wrap = (a) => ((a + 180) % 360 + 360) % 360 - 180;
@@ -472,7 +516,7 @@ function bindControls() {
   if (renderer.kind !== 'webgl') bindLegacyPointer();
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
-  const onResize = () => { if (state.view === '2d') drawMap(); else renderer.resize(); };
+  const onResize = () => { if (state.view === '2d') drawMap(); else if (state.view === 'barrel') barrelView.resize(); else renderer.resize(); };
   if ('ResizeObserver' in window) new ResizeObserver(onResize).observe(frame);
   else window.addEventListener('resize', onResize);
 }
@@ -515,6 +559,8 @@ if (renderer.kind !== 'webgl') {
   const track = el('sceneFit').querySelector('[data-value="track"]');
   track.disabled = true;
   track.title = 'Available with WebGL';
+  el('viewBarrel').disabled = true;
+  el('viewBarrel').title = 'Available with WebGL';
 }
 bindControls();
 dataPanel = createDataPanel({ state, el, update, stopParticle: stop });
@@ -525,13 +571,15 @@ state.axisUnits = params.get('units') === 'px' ? 'px' : 'um';
 state.mapFit = params.get('fit') === 'track' ? 'track' : 'full';
 setSegment('axisUnits', state.axisUnits);
 setSegment('mapFit', state.mapFit);
-setView(params.get('view') === '3d' ? '3d' : '2d'); // old ?view=2d links land here too
+await setView(params.get('view')); // anything but 3d or barrel (old ?view=2d links too) opens the 2D map
 
 // Read-only diagnostics for the browser console / integration checks.
 // Not a stable API; import geometry.js directly in code.
 window.pixelSensorDebug = Object.freeze({
   get trace() { return traceParticle(state); },
   get volume() { return intersectVolume(state); },
+  get barrel() { return barrelTrack(state); },
+  get barrelView() { return barrelView ? { preset: barrelView.preset(), cameraTarget: barrelView.cameraTarget, cameraPosition: barrelView.cameraPosition, placementZ: barrelView.track?.placement.z ?? null } : null; },
   get traversed() { return traversedPixels(state); },
   get state() { return { ...state }; },
   get renderer() { return renderer.kind; },

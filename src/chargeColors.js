@@ -93,3 +93,21 @@ export const RAMP_CSS = `linear-gradient(90deg, ${STOPS.map(([p, c]) => `rgb(${c
 export function pixelShading({ mode, charge }) {
   return mode === 'data' && charge ? 'charge' : 'none';
 }
+
+/** Pad colour (RGBA) when a pixel carries no charge. */
+export const PAD_RGBA = Object.freeze([58, 92, 124, 120]);
+
+/**
+ * Fill an RGBA texture (one texel per pixel, row-major iy*48 + ix) for the
+ * pixel pads: PixelAV simulated charge where the shading rule says so, the
+ * plain pad colour elsewhere. Negative charge is drawn too. Shared by the 3D
+ * and barrel views so both colour the pads by exactly the same rule.
+ */
+export function fillPixelRgba(out, state, pixelCount) {
+  const charge = pixelShading(state) === 'charge' ? state.charge : null;
+  for (let i = 0; i < pixelCount; i++) {
+    const q = charge ? charge.dense[i] : 0;
+    const [r, g, b, a] = q !== 0 ? [...chargeColor(q, charge.scale), 245] : PAD_RGBA;
+    out[i * 4] = r; out[i * 4 + 1] = g; out[i * 4 + 2] = b; out[i * 4 + 3] = a;
+  }
+}

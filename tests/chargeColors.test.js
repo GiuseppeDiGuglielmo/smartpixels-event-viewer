@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chargeLevel, rampColor, chargeColor, chargeLegend, RAMP_CSS } from '../src/chargeColors.js';
+import { chargeLevel, rampColor, chargeColor, chargeLegend, RAMP_CSS, fillPixelRgba, PAD_RGBA } from '../src/chargeColors.js';
 
 test('charge level is log-scaled, monotonic and clamped to [0, 1]', () => {
   assert.equal(chargeLevel(0, 1000), 0);
@@ -54,4 +54,19 @@ test('legend without negative charge starts at zero', () => {
   const { ticks } = chargeLegend(0, 5000);
   assert.equal(ticks[0].q, 0);
   assert.equal(ticks[0].at, 0);
+});
+
+test('fillPixelRgba colours only pixels with simulated charge, negative charge included', () => {
+  const out = new Uint8Array(4 * 4);
+  const charge = { dense: new Float32Array([0, 500, -200, 0]), scale: 1000 };
+  fillPixelRgba(out, { mode: 'data', charge }, 4);
+  assert.deepEqual([...out.slice(0, 4)], [...PAD_RGBA]);
+  assert.deepEqual([...out.slice(4, 8)], [...chargeColor(500, 1000), 245]);
+  assert.deepEqual([...out.slice(8, 12)], [...chargeColor(-200, 1000), 245]);
+  assert.deepEqual([...out.slice(12, 16)], [...PAD_RGBA]);
+  // no loaded charge, or not data mode: every pad is plain, nothing is invented
+  for (const state of [{ mode: 'data', charge: null }, { mode: 'other', charge }]) {
+    fillPixelRgba(out, state, 4);
+    for (let i = 0; i < 4; i++) assert.deepEqual([...out.slice(4 * i, 4 * i + 4)], [...PAD_RGBA]);
+  }
 });

@@ -11,6 +11,14 @@
  */
 export const SCENE_SCALE = 0.01; // scene units per µm (1 unit = 100 µm)
 
+/**
+ * Barrel view: the barrel frame of barrel.js (x beam, y radial, z tangential,
+ * already right-handed with y up) maps straight to the scene at 1 scene unit =
+ * 1 mm. No Z stretch is applied there: the 100 µm thickness is drawn true.
+ */
+export const BARREL_SCENE_SCALE = 0.001;
+export const toBarrelScene = (p) => [p.x * BARREL_SCENE_SCALE, p.y * BARREL_SCENE_SCALE, p.z * BARREL_SCENE_SCALE];
+
 export function toScene(p, zStretch = 1) {
   return [p.x * SCENE_SCALE, p.z * zStretch * SCENE_SCALE, -p.y * SCENE_SCALE];
 }

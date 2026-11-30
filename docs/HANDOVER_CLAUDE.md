@@ -113,7 +113,7 @@ npm run test:smoke                                           # 2D + 3D load, eve
 npm run qa:browser -- http://127.0.0.1:5173/ /tmp/qa-out    # screenshots + console errors; steps accept `expect` assertions
 ```
 
-`scripts/qa-browser.mjs` drives headless Chrome with software WebGL, so no GPU is needed. Steps come from the `STEPS` env var (the format is at the top of the script); `click` takes an id or a CSS selector such as `#axisUnits [data-value=px]`. Screenshots cover the viewport panel (`SHOT_SELECTOR=body` for the whole page). The page opens on the 2D map; add `?view=3d` to check the 3D scene. `window.pixelSensorDebug` exposes the state to inspect, for example `pixelSensorDebug.event`, `.charge` and `.dataStats`. The script exits with code 1 if the page throws an exception.
+`scripts/qa-browser.mjs` drives headless Chrome with software WebGL, so no GPU is needed. Steps come from the `STEPS` env var (the format is at the top of the script); `click` takes an id or a CSS selector such as `#axisUnits [data-value=px]`. Screenshots cover the viewport panel (`SHOT_SELECTOR=body` for the whole page). The page opens on the 2D map; add `?view=3d` to check the 3D scene or `?view=barrel` for the barrel view. `window.pixelSensorDebug` exposes the state to inspect, for example `pixelSensorDebug.event`, `.charge` and `.dataStats`. The script exits with code 1 if the page throws an exception.
 
 Then compare against the guardrails in `CLAUDE.md`:
 - 48 × 192 pixels at 50 × 12.5 µm;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import {
   SENSOR, point, traceParticle, intersectVolume, traversedPixels,
   progressAtZ, pointAtProgress, trackSegments,
@@ -8,7 +8,8 @@ import {
 import {
   SCENE_SCALE, toScene, fromScene, cameraDirection, anglesFromDirection,
 } from './sceneTransform.js';
-import { chargeColor, pixelShading } from './chargeColors.js';
+import { chargeColor, pixelShading, fillPixelRgba } from './chargeColors.js';
+import { disposeTree, makeLabel } from './threeUtils.js';
 
 /**
  * WebGL (Three.js) volumetric view of the sensor.
@@ -41,35 +42,6 @@ const PARTICLE_RADIUS_PX = 5;
 const BAR_MAX = 4; // scene units (= 400 µm of display height) for the event's largest pixel
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const FACE_NAMES = { top: 'top', bottom: 'bottom', 'x-': 'x− side', 'x+': 'x+ side', 'y-': 'y− side', 'y+': 'y+ side' };
-
-/**
- * Free GPU resources of a rebuilt group. Long-lived shared resources (the
- * pixel texture) are passed in `keep` and disposed only
- * in dispose(). ArrowHelper shares module-level geometries, so only its
- * materials are released.
- */
-function disposeTree(object, keep = new Set()) {
-  object.traverse((child) => {
-    const sharedGeometry = child.parent?.type === 'ArrowHelper';
-    if (!sharedGeometry && child.geometry && !keep.has(child.geometry)) child.geometry.dispose();
-    const materials = Array.isArray(child.material) ? child.material : child.material ? [child.material] : [];
-    for (const material of materials) {
-      if (material.map && !keep.has(material.map)) material.map.dispose();
-      material.dispose?.();
-    }
-    if (child.isInstancedMesh) child.dispose(); // frees the instanceMatrix buffer
-    if (child.isCSS2DObject) child.element.remove();
-  });
-}
-
-function makeLabel(text, className, center = [0, 1.25]) {
-  const element = document.createElement('div');
-  element.className = `scene-label ${className}`;
-  element.textContent = text;
-  const label = new CSS2DObject(element);
-  label.center.set(center[0], center[1]);
-  return label;
-}
 
 export function createRenderer3D({ frame, getState, onCameraChange, zoomRange = [0.3, 80] }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
@@ -274,24 +246,7 @@ function setupScene({ renderer, frame, getState, onCameraChange, zoomRange }) {
 
   /* ------------------------------------------------------------------ */
   function fillPixelTexture(s) {
-    const shading = pixelShading(s);
-    const dataCharge = shading === 'charge' ? s.charge : null;
-    for (let iy = 0; iy < SENSOR.pixelsY; iy++) {
-      for (let ix = 0; ix < SENSOR.pixelsX; ix++) {
-        const i = iy * SENSOR.pixelsX + ix;
-        let r = 58;
-        let g = 92;
-        let b = 124;
-        let a = 120;
-        // PixelAV SIMULATED charge replaces the pad colour (data mode only).
-        const q = dataCharge ? dataCharge.dense[i] : 0;
-        if (q !== 0) { // negative charge is drawn too
-          [r, g, b] = chargeColor(q, dataCharge.scale);
-          a = 245;
-        }
-        texData[i * 4] = r; texData[i * 4 + 1] = g; texData[i * 4 + 2] = b; texData[i * 4 + 3] = a;
-      }
-    }
+    fillPixelRgba(texData, s, SENSOR.pixelsX * SENSOR.pixelsY);
     pixelTexture.needsUpdate = true;
   }
 

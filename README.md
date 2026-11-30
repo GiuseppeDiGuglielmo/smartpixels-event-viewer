@@ -1,12 +1,14 @@
 # SmartPixels Event Viewer
 
-Interactive 2D and 3D viewer for **PixelAV-simulated smart-pixel events**. It shows how a charged particle crosses a 48 × 192 silicon pixel sensor (50 × 12.5 µm pixels, 100 µm thick), with each event's truth track and the charge collected per pixel.
+Interactive 2D, 3D and barrel viewer for **PixelAV-simulated smart-pixel events**. It shows how a charged particle crosses a 48 × 192 silicon pixel sensor (50 × 12.5 µm pixels, 100 µm thick), with each event's truth track and the charge collected per pixel.
 
 This project **displays** PixelAV output. It does not run or replace PixelAV.
 
 ![The viewer's 2D view showing one PixelAV event](assets/preview-pixelav.png)
 
 ![The 3D view of the same sensor](assets/preview-3d.png)
+
+![The barrel view: one sensor group on the 400 mm barrel with the track back to the beam axis](assets/preview-barrel.png)
 
 ## Quick start
 
@@ -42,6 +44,7 @@ This writes about 1.5 GB to `data/pixelav/` (git-ignored) in roughly 8 minutes. 
 
 - **Browse events** one at a time; each is fetched on demand (about 4 KB).
 - **Inspect the charge** in a true-aspect 2D map with zoom, drag and per-pixel hover, or in 3D as bars on the sensor.
+- **See it on the barrel**: the **Barrel** view puts the sensor on the 30 mm radius, 400 mm long silicon barrel and extends the event's track back to the beam axis.
 - **Follow time**: play the particle and the 20 charge time slices together, or unlock them with the chain button.
 - **Choose what is drawn**: the trajectory inside and outside the sensor, the surface, midplane and exit crossings, the pixels crossed, and a charge threshold.
 - **Read axes** in µm or in pixels from the sensor centre, and **save** the current view as a PNG.
@@ -57,7 +60,7 @@ The **[User guide](docs/USER_GUIDE.md)** explains every control.
 | `npm test` | Run the JavaScript tests (no dataset needed) |
 | `npm run convert:pixelav -- <dir>` | Convert the Parquet dataset (Python) |
 | `npm run test:converter` | Test the converter (Python) |
-| `npm run test:smoke` | Headless browser smoke test of the 2D and 3D views, on the example events (Chrome, Node 22+) |
+| `npm run test:smoke` | Headless browser smoke test of the 2D, 3D and barrel views, on the example events (Chrome, Node 22+) |
 | `npm run qa:browser -- <url> <outdir>` | Headless browser check with screenshots (Chrome, Node 22+) |
 
 ## Documentation
@@ -111,6 +114,9 @@ smartpixels-event-viewer/
 │   ├── sceneTransform.js     Physical → 3D scene mapping and camera presets
 │   ├── pixelMap2d.js         2D view: layout, axes, markers, drawing
 │   ├── renderer3d.js         3D view (Three.js)
+│   ├── barrel.js             Barrel geometry: sensor placement, track back to the beam axis (no DOM)
+│   ├── barrel3d.js           Barrel view (Three.js)
+│   ├── threeUtils.js         Helpers shared by the two Three.js views
 │   ├── renderer.js           Fallback canvas renderer (no WebGL, or ?renderer=2d)
 │   ├── pixelav.js            PixelAV decoding, truth mapping, charge statistics
 │   ├── eventSource.js        One-event-at-a-time loader (HTTP Range, LRU caches)

@@ -2,7 +2,7 @@
 
 ## Mission
 
-Build an interactive visualization of a charged particle flying toward a silicon pixel sensor, entering the sensor at an arbitrary position and angle, traversing the volume, and showing where it intersects the pixels. The initial use case is an attractive research / presentation graphic; the architecture should allow future loading of simulated detector hit/charge data.
+Build an interactive visualization of a charged particle flying toward a silicon pixel sensor, entering the sensor at an arbitrary position and angle, traversing the volume, and showing where it intersects the pixels. The initial use case is an attractive research / presentation graphic, with an extra barrel view that puts one sensor group in the context of the whole barrel; the architecture should allow future loading of simulated detector hit/charge data.
 
 The source of the geometry is `assets/reference-geometry.png`. This project represents one **48 × 192 pixel region**, not the entire larger chip. Since milestone 1 (v0.2.0) the main view is a Three.js r187 WebGL renderer, vendored under `vendor/three/`. The original 2D-canvas projection remains as a fallback (`?renderer=2d`).
 
@@ -47,7 +47,8 @@ A user can set (x0,y0,z0) and (thetaX,thetaY) for a single particle.
 - Pixels crossed by the track; label toggle.
 - 2D view (true-aspect top view of the whole array, the default) with highlighted central axes with toggleable markers for the surface, midplane and exit crossings, a hover readout, full-sensor (default) or zoom-to-track framing, and axis labels in µm or pixels from the sensor centre (v0.6.0).
 - Readouts: top/mid/bottom positions and pixel addresses, volume entry→exit faces and chord, number of pixels crossed.
-- PNG export of the current view (2D or 3D).
+- Barrel view (`?view=barrel`): the sensor group on the whole silicon pixel barrel with the event's track extended back to the beam axis (section 7).
+- PNG export of the current view (2D, 3D or barrel).
 
 ## 4. Visual and physics assumptions
 
@@ -72,3 +73,14 @@ No actual particle/material interaction is simulated. The line is straight, with
 - Edge handling honors the half-open footprint, and a miss has no pixel address.
 - The current layout is shown in `assets/preview-pixelav.png` (2D) and `assets/preview-3d.png` (3D); controls are described in `docs/USER_GUIDE.md`.
 - No user-visible feature claims non-existent physical accuracy.
+
+## 7. Barrel view
+
+Source: the dimensioned barrel sketch supplied by the user (R = 30 mm, L = 400 mm, cot α = L/R = 10, luminous region ±100 mm, sensor tile 2.4 × 2.4 mm). `src/barrel.js` holds the geometry (pure, tested in `tests/barrel.test.js`) and `src/barrel3d.js` the Three.js drawing.
+
+- Barrel frame (µm, right-handed): x along the beam, y radial toward the sensor, z tangential; the beam axis is y = z = 0. Scene scale 1 unit = 1 mm, no Z stretch.
+- The sensor group keeps its own frame and pixel addresses. Its top face (local z = 0) looks at the beam axis and silicon lies radially outward, so the particle enters the top face. The tile is flat and tangent at R.
+- The track is the PixelAV truth line of the loaded event, straight, extended backwards to its point of closest approach to the beam axis (the vertex). Reported: vertex z, impact parameter, and whether the vertex z is within ±100 mm. The transverse position is not judged against the luminous region (see below).
+- Animation uses the same progress variable as the other views: 0 is the vertex, the top-surface crossing comes at the same progress as in geometry.js, 1 is the bottom crossing. The charge-slice lock therefore still follows the particle inside the silicon.
+- Not settled by the data, each a single constant in `barrel.js` (see `OPEN_DECISIONS.md`): which sensor axis runs along the beam (`BARREL_SENSOR.alongBeam`, default x), where along the barrel the sensor sits (`BARREL_SENSOR.z`, default flush with the end), and the luminous region's transverse size (`BARREL.luminousRadius`, drawing only).
+- No new pixel response is added; charge is PixelAV output only.
