@@ -57,6 +57,7 @@ The **[User guide](docs/USER_GUIDE.md)** explains every control.
 | `npm test` | Run the JavaScript tests (no dataset needed) |
 | `npm run convert:pixelav -- <dir>` | Convert the Parquet dataset (Python) |
 | `npm run test:converter` | Test the converter (Python) |
+| `npm run test:smoke` | Headless browser smoke test of the 2D and 3D views, on the example events (Chrome, Node 22+) |
 | `npm run qa:browser -- <url> <outdir>` | Headless browser check with screenshots (Chrome, Node 22+) |
 
 ## Documentation
@@ -122,7 +123,8 @@ smartpixels-event-viewer/
 │   ├── dev-server.mjs        Dependency-free server with HTTP Range support
 │   ├── pixelav_convert.py    Parquet → sparse event converter
 │   ├── test_pixelav_convert.py
-│   └── qa-browser.mjs        Headless browser check
+│   ├── qa-browser.mjs        Headless browser check
+│   └── smoke.mjs             Browser smoke test (npm run test:smoke)
 ├── tests/                    Node tests and 6 real example events (fixtures/pixelav)
 ├── vendor/three/             Three.js r187 (MIT), unmodified
 ├── docs/                     Documentation

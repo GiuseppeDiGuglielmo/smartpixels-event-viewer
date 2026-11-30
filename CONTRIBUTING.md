@@ -28,7 +28,8 @@ npm run sample    # http://127.0.0.1:5173/
 ```bash
 npm test                  # required; CI runs this on Node 20 and 22
 npm run test:converter    # if you touched the converter (needs requirements.txt)
-npm run qa:browser -- http://127.0.0.1:5173/ /tmp/qa-out    # recommended for UI changes (Chrome, Node 22+)
+npm run test:smoke                                           # recommended for UI changes (Chrome, Node 22+)
+npm run qa:browser -- http://127.0.0.1:5173/ /tmp/qa-out    # screenshots, for UI changes
 ```
 
 A change that only alters screenshots does not validate the detector geometry.

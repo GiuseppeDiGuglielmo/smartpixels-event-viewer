@@ -8,9 +8,10 @@
 //
 // Each step runs, in this order: set (input values, fires change+input), check
 // (checkboxes), click (element id), wait (ms, default 600), js (expression,
-// printed), shot (PNG of the viewport panel into <outdir>). Console messages and
+// printed), expect (expression that must be truthy, otherwise the step fails),
+// shot (PNG of the viewport panel into <outdir>). Console messages and
 // uncaught exceptions are printed at the end; the exit code is 1 if any
-// exception was thrown.
+// exception was thrown or an expectation failed.
 // WebGL runs on SwiftShader, so no GPU is needed. CHROME=/path/to/chrome overrides the binary.
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -52,7 +53,7 @@ for (let i = 0; i < 40 && !ws; i++) {
 if (!ws) { await cleanup(); console.error('Could not reach Chrome DevTools; is google-chrome installed (or CHROME set)?'); process.exit(2); }
 await new Promise((r) => ws.addEventListener('open', r));
 
-let id = 0; let exceptions = 0;
+let id = 0; let exceptions = 0; let failures = 0;
 const pending = new Map(); const logs = [];
 ws.addEventListener('message', (e) => {
   const m = JSON.parse(e.data);
@@ -89,9 +90,13 @@ for (const step of steps) {
   if (step.click) await evaluate(`(document.getElementById(${q(step.click)}) ?? document.querySelector(${q(step.click)})).click()`);
   await sleep(step.wait ?? 600);
   if (step.js) console.log(step.js.slice(0, 70), '=>', JSON.stringify(await evaluate(step.js)));
+  if (step.expect) {
+    const ok = await evaluate(`Boolean(${step.expect})`);
+    if (ok !== true) { failures++; logs.push(`[expect failed] ${step.expect}`); }
+  }
   if (step.shot) await shot(step.shot);
 }
 console.log(logs.join('\n') || '(no console output)');
 ws.close();
 await cleanup();
-process.exit(exceptions ? 1 : 0);
+process.exit(exceptions || failures ? 1 : 0);

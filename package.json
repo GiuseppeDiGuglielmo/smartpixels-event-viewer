@@ -12,7 +12,8 @@
     "check": "npm test",
     "convert:pixelav": "python3 scripts/pixelav_convert.py",
     "test:converter": "python3 scripts/test_pixelav_convert.py",
-    "qa:browser": "node scripts/qa-browser.mjs"
+    "qa:browser": "node scripts/qa-browser.mjs",
+    "test:smoke": "node scripts/smoke.mjs"
   },
   "engines": {
     "node": ">=20"
