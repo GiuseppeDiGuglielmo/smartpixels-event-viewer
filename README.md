@@ -4,11 +4,13 @@ Interactive 2D, 3D and barrel viewer for **PixelAV-simulated smart-pixel events*
 
 This project **displays** PixelAV output. It does not run or replace PixelAV.
 
-![The viewer's 2D view showing one PixelAV event](assets/preview-pixelav.png)
+[![Guided tour: ten low-pT PixelAV events on the pixel barrel, the end-on view of their curved tracks, then one event in 3D and in the 2D pixel map](assets/tour.webp)](assets/tour.mp4)
 
-![The 3D view of the same sensor](assets/preview-3d.png)
+*The guided tour (`?tour`), 72 s. Click it for the [MP4 video (720p)](assets/tour.mp4). [Make your own](docs/USER_GUIDE.md#guided-tour-for-talks).*
 
-![The barrel view: one sensor group on the 518 mm barrel with the track back to the beam axis](assets/preview-barrel.png)
+| [2D pixel map](assets/preview-pixelav.png) | [3D sensor](assets/preview-3d.png) | [Barrel](assets/preview-barrel.png) |
+|:---:|:---:|:---:|
+| [![The 2D view: one PixelAV event's charge per pixel, with the track and its crossings](assets/preview-pixelav.png)](assets/preview-pixelav.png) | [![The 3D view of the same sensor, with the charge as bars](assets/preview-3d.png)](assets/preview-3d.png) | [![The barrel view: the sensor on the 518 mm barrel, with the track back to the beam axis](assets/preview-barrel.png)](assets/preview-barrel.png) |
 
 ## Quick start
 
@@ -48,7 +50,7 @@ This writes about 1.5 GB to `data/pixelav/` (git-ignored) in roughly 8 minutes. 
 - **Follow time**: play the particle and the 20 charge time slices together, or unlock them with the chain button.
 - **Choose what is drawn**: the trajectory inside and outside the sensor, the surface, midplane and exit crossings, the pixels crossed, and a charge threshold.
 - **Read axes** in µm or in pixels from the sensor centre, and **save** the current view as a PNG.
-- **Show it in a talk**: `?tour` plays a 36 s guided tour (barrel, then 3D, then 2D), and `npm run record:tour` records it to an MP4.
+- **Show it in a talk**: `?tour` plays a 72 s guided tour (barrel, end-on look at the curved tracks, then 3D, then 2D), and `npm run record:tour` records it to an MP4.
 
 The **[User guide](docs/USER_GUIDE.md)** explains every control.
 

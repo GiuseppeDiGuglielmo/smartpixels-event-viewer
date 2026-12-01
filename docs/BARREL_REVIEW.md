@@ -32,7 +32,7 @@ In the browser, the three cameras in the toolbar are the useful ones: **Whole ba
 | **One sensor group, flat in its module plane** | **Display.** The barrel's full tiling is not drawn. Away from its tangent point the flat sensor sits outside the drawn cylinder, by up to 1.1 mm at the largest y-local; the dashed line shows the tangent point → y-local distance | `localToBarrel` | Visible in **End-on** |
 | **Not modelled between the vertex and the sensor** | Multiple scattering, energy loss, delta rays in the track drawn there (the charge inside the sensor is PixelAV's own) | — | — |
 
-Display choices with no physics content: the 1.5 px track width, colours, round dots, label positions, the camera presets, and no Z stretch (the 100 µm thickness is drawn true). The guided tour (`?tour`) adds three more, all named on screen: independent single-particle events shown together, their azimuths spread about the beam, and the charge time slices paced with the particle.
+Display choices with no physics content: the 1.5 px track width, colours, round dots, label positions, the camera presets, and no Z stretch (the 100 µm thickness is drawn true). The guided tour (`?tour`) adds four more, all named on screen: independent single-particle events shown together, low-pT events chosen by default (so the helices bend visibly), their azimuths spread about the beam, and the charge time slices paced with the particle.
 
 ## 3. Things worth a second opinion
 

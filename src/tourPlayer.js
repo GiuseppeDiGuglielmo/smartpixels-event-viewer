@@ -11,14 +11,15 @@
  */
 import {
   TOUR_DURATION, TOUR_SCENES, TOUR_DISPLAY, footnoteFor, BARREL_TIMES, sceneAt, fadeAt, captionAt, overlayAzimuths, revealAt,
-  othersOpacityAt, barrelProgressAt, barrelCameraAt, threeDAt, twoDAt, blendWindow, pickFeatured, tourOptions,
+  othersOpacityAt, barrelProgressAt, barrelCameraAt, threeDAt, twoDAt, blendWindow, pickFeatured, pickTourEvents, tourOptions,
+  tourContext,
 } from './tour.js';
 import { truthToParticle, chargeStats } from './pixelav.js';
 import { traceParticle, intersectVolume } from './geometry.js';
 import { barrelTrack } from './barrel.js';
 import { mapWindow, FULL_WINDOW } from './pixelMap2d.js';
 
-const DEFAULT_EVENTS = 8;
+const DEFAULT_EVENTS = 10; // low-pT events of both charges (pickTourEvents), so the helices bend
 const MAX_EVENTS = 16; // more would crowd the barrel (and repeat the track colours)
 
 /** Keys the viewer uses to move the view (main.js); the tour keeps them from reaching it. */
@@ -41,6 +42,7 @@ export function startTour(app) {
   let current = null; // view of the scene entered last
   let busy = Promise.resolve();
   let helices = true; // every drawn track is a helix (for the footnote)
+  let context = {}; // numbers the captions quote from the loaded events
   let playing = false;
   let generation = 0; // one live tick chain at a time
   let ready = false; // play only once the events are loaded and drawn
@@ -52,8 +54,9 @@ export function startTour(app) {
     const fileId = app.dataPanel.currentFile();
     const file = source.manifest.files[fileId];
     const options = tourOptions(location.search);
-    const all = Array.from({ length: Math.min(DEFAULT_EVENTS, file.events) }, (_, i) => i);
-    const indices = (options.events ?? all).filter((i) => i < file.events).slice(0, MAX_EVENTS);
+    const pt = options.events ? null : (await source.loadIndex(fileId)).column('pt');
+    const chosen = options.events ?? pickTourEvents(pt, DEFAULT_EVENTS, file.events);
+    const indices = chosen.filter((i) => i < file.events).slice(0, MAX_EVENTS);
     if (!indices.length) throw new Error('The tour has no events to show.');
     const events = await Promise.all(indices.map((i) => source.getEvent(fileId, i)));
     let f = options.featured === null ? -1 : indices.indexOf(options.featured);
@@ -69,7 +72,9 @@ export function startTour(app) {
     const view = app.barrelView;
     if (!view) throw new Error('The tour needs WebGL 2.');
     const params = others.map(({ ev }) => ({ ...state, ...truthToParticle(ev.truth, state.dataZ0), event: ev }));
-    helices = [state, ...params].every((p) => barrelTrack(p).helix !== null);
+    const bent = events.map((ev, i) => (i === f ? state : params[i < f ? i : i - 1])).map((p) => barrelTrack(p).helix !== null);
+    helices = bent.every(Boolean);
+    context = tourContext(featured, events, { bent, lowPt: !options.events && pt !== null && file.events > DEFAULT_EVENTS });
     view.setOverlays(params.map((p, k) => ({ params: p, phi: others[k].phi })));
     current = 'barrel';
     return { fileId, events: indices, featured: indices[f] }; // featured differs from ?featured= when that event is not in the list
@@ -116,7 +121,7 @@ export function startTour(app) {
       // The particle waits at the vertex (inside the luminous region) while the track grows, then runs into the sensor during the fly-in.
       state.progress = barrelProgressAt(t);
       bv.setOverlayStyle({ reveals: others.map((_, k) => revealAt(t, k + 1, n)), opacity: othersOpacityAt(t) });
-      bv.setCamera(barrelCameraAt(t, bv.presetPose('barrel'), bv.presetPose('sensor')));
+      bv.setCamera(barrelCameraAt(t, bv.presetPose('barrel'), bv.presetPose('endOn'), bv.presetPose('sensor'), { aspect: innerWidth / innerHeight }));
     } else if (view === '3d') {
       if (refocus) focus3d();
       const d = threeDAt(t);
@@ -131,7 +136,7 @@ export function startTour(app) {
       state.progress = d.progress;
     }
     app.update();
-    ui.show(t, view, featured, footnoteFor(view, { helices, slices: featured?.slices.length }));
+    ui.show(t, view, featured, context, footnoteFor(view, { helices, slices: featured?.slices.length }));
   }
 
   /**
@@ -225,21 +230,35 @@ function buildOverlay() {
   root.className = 'tour-overlay';
   root.setAttribute('aria-hidden', 'true');
   // The fade sits under the text: captions fade on their own, before each fade to black.
-  root.innerHTML = '<div class="tour-fade"></div><div class="tour-caption"><h2></h2><p></p></div><div class="tour-bottom"><div class="tour-event"></div><div class="tour-foot"></div></div>';
+  root.innerHTML = '<div class="tour-fade"></div><div class="tour-caption"><h2></h2><p></p><ul class="tour-notes"></ul></div><div class="tour-bottom"><div class="tour-event"></div><div class="tour-foot"></div></div>';
   document.body.append(root);
   const caption = root.querySelector('.tour-caption');
   const title = caption.querySelector('h2');
   const subtitle = caption.querySelector('p');
+  const notes = caption.querySelector('ul');
   const event = root.querySelector('.tour-event');
   const foot = root.querySelector('.tour-foot');
   const fade = root.querySelector('.tour-fade');
+  // Each note pops up: it fades in while rising into place. Its own opacity
+  // multiplies the caption's, so the note list is cleared with the caption.
+  function showNotes(list) {
+    while (notes.children.length > list.length) notes.lastChild.remove();
+    while (notes.children.length < list.length) notes.append(document.createElement('li'));
+    list.forEach((n, i) => {
+      const li = notes.children[i];
+      if (li.textContent !== n.text) li.textContent = n.text;
+      li.style.opacity = String(n.opacity);
+      li.style.transform = `translateY(${((1 - n.opacity) * 0.8).toFixed(3)}em)`;
+    });
+  }
   return {
-    show(t, view, ev, footnote) {
-      const c = captionAt(t, { slices: ev?.slices?.length });
+    show(t, view, ev, context, footnote) {
+      const c = captionAt(t, context);
       caption.style.opacity = c ? String(c.opacity) : '0';
       if (c) {
         if (title.textContent !== c.title) title.textContent = c.title;
         if (subtitle.textContent !== c.subtitle) subtitle.textContent = c.subtitle;
+        showNotes(c.notes);
       }
       if (foot.textContent !== footnote) foot.textContent = footnote;
       const pt = ev?.truth?.pt;
@@ -247,12 +266,13 @@ function buildOverlay() {
       const cover = fadeAt(t);
       fade.style.opacity = String(cover);
       foot.style.opacity = String(1 - cover);
-      event.style.opacity = view === 'barrel' && t < BARREL_TIMES.flyStart ? '0' : String(1 - cover);
+      event.style.opacity = view === 'barrel' && t < BARREL_TIMES.particleStart ? '0' : String(1 - cover);
     },
     error(message) {
       caption.style.opacity = '1';
       title.textContent = 'The tour could not start';
       subtitle.textContent = message;
+      showNotes([]);
       fade.style.opacity = '0';
     },
   };

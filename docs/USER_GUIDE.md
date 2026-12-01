@@ -110,33 +110,44 @@ The threshold changes only what is drawn. Totals, the colour scale and the data 
 
 ## Guided tour (for talks)
 
-Open **`?tour`** for a 36-second animation of the viewer, full window, with a short heading for each part and no title card. It shows the barrel with several events whose tracks grow from the beam axis, orbits it, flies into one sensor, then shows that event in **3D** (the charge builds up over the time slices) and in the **2D** map.
+Open **`?tour`** for a 72-second animation of the viewer, full window, paced for an audience. Each part has a heading, and short notes pop up under it one at a time with the numbers that matter (radius of curvature, pixel counts, crossings). There is no title card. The tour shows the barrel with several events whose tracks grow from the beam axis and orbits it. It then swings round to look **end-on** along the beam, where the 3.8 T field bends the tracks visibly, and flies into one sensor. Last, it shows that event in **3D** (the charge builds up over the time slices) and in the **2D** map.
 
 | Address | What it does |
 |---|---|
 | `?tour` | Plays once |
 | `?tour=loop` | Plays in a loop, for a booth or a screen |
 | `?tour=capture` | Waits to be driven frame by frame by `npm run record:tour` |
-| `&events=0,4,9&featured=9` | Which events of the file to show (default: the first 8, at most 16), and which one to zoom into (default: the one with the most pixels above threshold) |
+| `&events=0,4,9&featured=9` | Which events of the file to show (default: 10 low-pT events of both charges, so the helices bend; at most 16), and which one to zoom into (default: the one with the most pixels above threshold) |
 | `&file=test/part.0` | Which file the events come from |
 
 `Space` pauses, `Esc` returns to the normal viewer (the mouse and the viewer's zoom and rotate keys are off during the tour). The tour also pauses while its tab is hidden, so you can switch to your slides and back.
 
-Everything shown is the events' PixelAV data. Three display choices are named in the footnote on screen:
+Everything shown is the events' PixelAV data. Four display choices are named on screen, in the footnote or the notes:
 
 - **The events are independent** single-particle simulations, drawn together on one barrel. They are not one collision.
+- **Which events.** By default the tour picks events from the lowest 40 % in |pT| of each charge sign, spread evenly over that range and alternating in sign. Low pT bends most, and opposite charges bend opposite ways. The events themselves are not changed.
 - **Where they sit around the beam.** The data gives no azimuth, so the other events are spread evenly, and the featured event stays at the top as in the barrel view. Turning a whole track about the beam axis keeps it a valid helix in the field.
 - **The charge time slices follow the particle**, as with the lock in the normal viewer. The slices are 200 ps each, much longer than the crossing, and the 3D thickness is stretched ×5.
 
-**Make a video.** `npm run record:tour` writes `tour.mp4` (1920 × 1080, 30 fps, H.264). It needs Chrome, ffmpeg and Node 22, and runs headless, frame by frame, so the video is smooth on any machine (about 2 minutes for the full tour). It uses the converted data if there is any, otherwise the 6 example events, and overwrites the output file. Options:
+**Make a video.** `npm run record:tour` writes `tour.mp4` (1920 × 1080, 30 fps, H.264). It needs Chrome, ffmpeg and Node 22, and runs headless, frame by frame, so the video is smooth on any machine (a few minutes for the full tour). It uses the converted data if there is any, otherwise the 6 example events, and overwrites the output file. Options:
 
 ```bash
 npm run record:tour -- --out demo.mp4 --size 1280x720 --fps 25
 npm run record:tour -- --sample                      # the 6 example events
 npm run record:tour -- --events 0,4,9,12 --featured 9
-npm run record:tour -- --from 17.5 --to 27.5         # only the 3D part
+npm run record:tour -- --from 40 --to 56             # only the 3D part
 npm run record:tour -- --frames /tmp/frames          # PNG frames instead of a video
 npm run record:tour -- --url http://127.0.0.1:5173/  # a viewer already running on this machine
+```
+
+**The README preview.** `assets/tour.webp` (animated, plays on the GitHub page) and `assets/tour.mp4` (720p) are web copies of a full recording. To refresh them after changing the tour:
+
+```bash
+npm run record:tour
+ffmpeg -i tour.mp4 -vf scale=1280:720:flags=lanczos -c:v libx264 -preset slow -crf 26 \
+  -pix_fmt yuv420p -movflags +faststart -an assets/tour.mp4
+ffmpeg -i tour.mp4 -vf "fps=10,scale=960:540:flags=lanczos" -c:v libwebp_anim -q:v 80 \
+  -compression_level 6 -preset picture -loop 0 assets/tour.webp
 ```
 
 ## Keyboard

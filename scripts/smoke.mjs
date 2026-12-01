@@ -87,9 +87,9 @@ const runs = [
     url: `${base}?tour=capture`,
     steps: [
       { wait: 3000, js: 'window.tour.ready.then((r) => r.events.length)', expect: 'pixelSensorDebug.barrelView.overlayCount === 5' }, // the 6 examples: 1 featured + 5 around it
-      { js: 'window.tour.seek(14).then(() => pixelSensorDebug.state.view)', expect: "pixelSensorDebug.state.view === 'barrel' && pixelSensorDebug.barrelView.preset === 'custom'" },
-      { js: 'window.tour.seek(22).then(() => pixelSensorDebug.state.view)', expect: "pixelSensorDebug.state.view === '3d' && pixelSensorDebug.state.progress > 0.5" },
-      { js: 'window.tour.seek(33).then(() => pixelSensorDebug.state.view)', expect: "pixelSensorDebug.state.view === '2d' && pixelSensorDebug.mapWindow.x1 - pixelSensorDebug.mapWindow.x0 < 2400" },
+      { js: 'window.tour.seek(34).then(() => pixelSensorDebug.state.view)', expect: "pixelSensorDebug.state.view === 'barrel' && pixelSensorDebug.barrelView.preset === 'custom'" },
+      { js: 'window.tour.seek(48).then(() => pixelSensorDebug.state.view)', expect: "pixelSensorDebug.state.view === '3d' && pixelSensorDebug.state.progress > 0.5" },
+      { js: 'window.tour.seek(67).then(() => pixelSensorDebug.state.view)', expect: "pixelSensorDebug.state.view === '2d' && pixelSensorDebug.mapWindow.x1 - pixelSensorDebug.mapWindow.x0 < 2400" },
       { expect: "document.body.classList.contains('tour') && getComputedStyle(document.querySelector('.control-panel')).display === 'none'" },
     ],
   },

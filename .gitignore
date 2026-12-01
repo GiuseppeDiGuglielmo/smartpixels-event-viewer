@@ -14,5 +14,6 @@ __pycache__/
 .venv/
 *.pyc
 
-# Tour recordings (npm run record:tour)
+# Tour recordings (npm run record:tour); the README's web copy is kept
 *.mp4
+!assets/tour.mp4

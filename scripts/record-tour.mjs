@@ -2,7 +2,7 @@
 // Records the guided tour (src/tour.js) to an MP4 for talks: headless Chrome
 // over the DevTools protocol shows the tour frame by frame (window.tour.seek),
 // and each screenshot is piped into ffmpeg. Frame-exact and independent of the
-// machine's speed: WebGL runs on SwiftShader, so a 36 s tour at 1080p takes a
+// machine's speed: WebGL runs on SwiftShader, so the 72 s tour at 1080p takes a
 // few minutes. No npm packages; needs Node 22+, google-chrome and ffmpeg.
 //
 //   npm run record:tour                          # tour.mp4, 1920×1080, 30 fps, full data if converted
@@ -38,7 +38,7 @@ const opt = (name, fallback) => {
 };
 const flag = (name) => args.includes(`--${name}`);
 if (flag('help') || flag('h')) {
-  console.log('Usage: node scripts/record-tour.mjs [--out tour.mp4] [--size 1920x1080] [--fps 30] [--from 0] [--to 36] [--sample] [--url URL] [--events 0,3,5] [--featured 3] [--crf 18] [--frames DIR]');
+  console.log('Usage: node scripts/record-tour.mjs [--out tour.mp4] [--size 1920x1080] [--fps 30] [--from 0] [--to 72] [--sample] [--url URL] [--events 0,3,5] [--featured 3] [--crf 18] [--frames DIR]');
   process.exit(0);
 }
 const out = resolve(opt('out', 'tour.mp4')); // absolute, so ffmpeg never reads it as an option; an existing file is overwritten

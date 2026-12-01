@@ -26,7 +26,7 @@ This page is for contributors who work on this project with an AI coding agent. 
 2. Readout pixels are assumed to sit on the track's entry face (PixelAV z = 100, viewer z = 0).
 3. A constant ≈ −16 µm y residual (probably Lorentz drift) is shown, not corrected.
 
-Candidate next tasks: negative charge in the 3D bars, and picking pixels in 3D. (Done since: a guided tour and MP4 recorder for talks, `?tour` and `npm run record:tour`; finding events by truth, **Find by truth** in the Event panel.)
+Candidate next tasks: negative charge in the 3D bars, and picking pixels in 3D. (Done since: a guided tour and MP4 recorder for talks, `?tour` and `npm run record:tour`, with an end-on look at low-pT curved tracks and notes that pop up (preview in the README); finding events by truth, **Find by truth** in the Event panel.)
 
 ## 2. What you need
 

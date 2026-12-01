@@ -118,9 +118,13 @@ body.tour .canvas-frame{pointer-events:none} /* the tour drives the camera; a dr
 .tour-caption{position:absolute;left:4vw;top:6vh;max-width:min(46vw,900px);padding-left:clamp(10px,1vw,18px);border-left:clamp(3px,.3vw,6px) solid var(--accent);opacity:0;text-shadow:0 2px 14px #000c}
 .tour-caption h2{margin:0;font-weight:800;font-size:clamp(22px,3vw,58px);line-height:1.05;letter-spacing:-.01em;color:#fff}
 .tour-caption p{margin:.45em 0 0;font-weight:500;font-size:clamp(13px,1.35vw,26px);line-height:1.3;color:var(--text-2)}
+.tour-notes{list-style:none;margin:.9em 0 0;padding:0;display:flex;flex-direction:column;gap:.5em;font-weight:600;font-size:clamp(13px,1.25vw,24px);line-height:1.25;color:#fff}
+.tour-notes li{padding-left:1.1em;position:relative;opacity:0}
+.tour-notes li::before{content:"";position:absolute;left:0;top:.45em;width:.45em;height:.45em;border-radius:50%;background:var(--accent)}
 .tour-bottom{position:absolute;left:4vw;bottom:2vh;display:flex;flex-direction:column;gap:.5vh;max-width:min(70vw,1100px)}
 .tour-event{font:600 clamp(11px,1vw,18px) var(--mono);color:var(--accent);text-shadow:0 1px 8px #000}
 .tour-foot{font-size:clamp(10px,.8vw,15px);color:var(--muted);text-shadow:0 1px 6px #000}
 /* 2D: the square map sits in the middle; the text keeps to the free strip on its left. */
-body.tour[data-view="2d"] .tour-caption,body.tour[data-view="2d"] .tour-bottom{max-width:calc((100vw - 100vh) / 2 - 7vw)}
+body.tour[data-view="2d"] .tour-caption,body.tour[data-view="2d"] .tour-bottom{max-width:calc((100vw - 100vh) / 2 - 8.5vw)}
+body.tour[data-view="2d"] .tour-notes{font-size:clamp(12px,1.05vw,20px)}
 body.tour[data-view="2d"] .tour-caption h2{font-size:clamp(20px,2.4vw,46px)}

@@ -492,10 +492,10 @@ function setup({ renderer, frame, getState, onPresetChange }) {
     onPresetChange?.(preset);
   }
 
-  /** Scripted camera (the tour): target in scene mm, direction toward the camera, distance in mm. */
-  function setCamera({ target, direction, distance }) {
+  /** Scripted camera (the tour): target in scene mm, direction toward the camera, distance in mm, fov in degrees (default the normal lens). */
+  function setCamera({ target, direction, distance, fov = FOV }) {
     preset = 'custom';
-    setFov(FOV);
+    setFov(fov);
     placeCamera(new THREE.Vector3(...target), direction, distance);
   }
 
