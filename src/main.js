@@ -564,7 +564,7 @@ if (renderer.kind !== 'webgl') {
 }
 bindControls();
 dataPanel = createDataPanel({ state, el, update, stopParticle: stop });
-dataPanel.bind();
+const firstEvent = dataPanel.bind();
 renderer.resize();
 const params = new URLSearchParams(location.search);
 state.axisUnits = params.get('units') === 'px' ? 'px' : 'um';
@@ -579,7 +579,7 @@ window.pixelSensorDebug = Object.freeze({
   get trace() { return traceParticle(state); },
   get volume() { return intersectVolume(state); },
   get barrel() { return barrelTrack(state); },
-  get barrelView() { return barrelView ? { preset: barrelView.preset(), cameraTarget: barrelView.cameraTarget, cameraPosition: barrelView.cameraPosition, placementZ: barrelView.track?.placement.z ?? null } : null; },
+  get barrelView() { return barrelView ? { preset: barrelView.preset(), cameraTarget: barrelView.cameraTarget, cameraPosition: barrelView.cameraPosition, placementZ: barrelView.track?.placement.z ?? null, overlayCount: barrelView.overlayCount } : null; },
   get traversed() { return traversedPixels(state); },
   get state() { return { ...state }; },
   get renderer() { return renderer.kind; },
@@ -590,3 +590,19 @@ window.pixelSensorDebug = Object.freeze({
   get view() { return state.view; },
   get mapWindow() { return mapTransformUsed ? { ...mapTransformUsed.visible, scale: mapTransformUsed.scale } : null; },
 });
+
+// Guided tour for talks (?tour, ?tour=loop, ?tour=capture for scripts/record-tour.mjs): see tour.js.
+if (params.has('tour')) {
+  const { startTour } = await import('./tourPlayer.js');
+  await firstEvent;
+  startTour({
+    state,
+    mode: params.get('tour'),
+    setView,
+    update,
+    stopParticle: stop,
+    dataPanel,
+    get renderer() { return renderer; },
+    get barrelView() { return barrelView; },
+  });
+}

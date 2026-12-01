@@ -48,6 +48,7 @@ This writes about 1.5 GB to `data/pixelav/` (git-ignored) in roughly 8 minutes. 
 - **Follow time**: play the particle and the 20 charge time slices together, or unlock them with the chain button.
 - **Choose what is drawn**: the trajectory inside and outside the sensor, the surface, midplane and exit crossings, the pixels crossed, and a charge threshold.
 - **Read axes** in µm or in pixels from the sensor centre, and **save** the current view as a PNG.
+- **Show it in a talk**: `?tour` plays a 36 s guided tour (barrel, then 3D, then 2D), and `npm run record:tour` records it to an MP4.
 
 The **[User guide](docs/USER_GUIDE.md)** explains every control.
 
@@ -62,6 +63,7 @@ The **[User guide](docs/USER_GUIDE.md)** explains every control.
 | `npm run test:converter` | Test the converter (Python) |
 | `npm run test:smoke` | Headless browser smoke test of the 2D, 3D and barrel views, on the example events (Chrome, Node 22+) |
 | `npm run qa:browser -- <url> <outdir>` | Headless browser check with screenshots (Chrome, Node 22+) |
+| `npm run record:tour` | Record the guided tour to `tour.mp4` (Chrome, ffmpeg, Node 22+) |
 
 ## Documentation
 
@@ -117,6 +119,8 @@ smartpixels-event-viewer/
 │   ├── barrel.js             Barrel geometry: sensor placement, track back to the beam axis (no DOM)
 │   ├── barrel3d.js           Barrel view (Three.js)
 │   ├── threeUtils.js         Helpers shared by the two Three.js views
+│   ├── tour.js               Guided tour timeline (no DOM)
+│   ├── tourPlayer.js         Plays the tour in the page (?tour)
 │   ├── renderer.js           Fallback canvas renderer (no WebGL, or ?renderer=2d)
 │   ├── pixelav.js            PixelAV decoding, truth mapping, charge statistics
 │   ├── eventSource.js        One-event-at-a-time loader (HTTP Range, LRU caches)
@@ -130,6 +134,7 @@ smartpixels-event-viewer/
 │   ├── pixelav_convert.py    Parquet → sparse event converter
 │   ├── test_pixelav_convert.py
 │   ├── qa-browser.mjs        Headless browser check
+│   ├── record-tour.mjs       Records the guided tour to MP4 (npm run record:tour)
 │   └── smoke.mjs             Browser smoke test (npm run test:smoke)
 ├── tests/                    Node tests and 6 real example events (fixtures/pixelav)
 ├── vendor/three/             Three.js r187 (MIT), unmodified
@@ -146,7 +151,7 @@ Contributions are welcome, with or without AI coding agents. Start with **[CONTR
 
 Run `npm test` after every change; a change that only alters screenshots does not validate the geometry. Project rules, including the detector constants and axis conventions, are in [CLAUDE.md](CLAUDE.md). Do not add a made-up pixel response, and do not change the detector dimensions or axis conventions without updating the specification and tests.
 
-**Upgrading Three.js:** The vendored files are copied verbatim from the npm package (`npm pack three@<version>`): `build/three.module.js`, `build/three.core.js`, `examples/jsm/controls/OrbitControls.js` → `addons/controls/`, and `examples/jsm/renderers/CSS2DRenderer.js` → `addons/renderers/`. Replace all four together, then update `vendor/three/README.txt`.
+**Upgrading Three.js:** The vendored files are copied verbatim from the npm package (`npm pack three@<version>`): `build/three.module.js`, `build/three.core.js`, `examples/jsm/controls/OrbitControls.js` → `addons/controls/`, `examples/jsm/renderers/CSS2DRenderer.js` → `addons/renderers/`, and `Line2.js`, `LineGeometry.js`, `LineMaterial.js`, `LineSegments2.js`, `LineSegmentsGeometry.js` from `examples/jsm/lines/` → `addons/lines/`. Replace them all together, then update `vendor/three/README.txt`.
 
 ## References
 

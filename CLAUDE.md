@@ -28,12 +28,13 @@ You are working in **SmartPixels Event Viewer**, an interactive **particle-to-pi
 - `src/renderer3d.js`: Three.js (WebGL) renderer; draws only what geometry.js returns.
 - `src/renderer.js`: legacy 2D-canvas renderer (fallback, `?renderer=2d`); keep physical coordinates distinct from projected coordinates.
 - `src/barrel.js`: barrel geometry (sensor placement on the R = 30 mm, L = 518 mm barrel from y-local, track extended back to the beam axis as a helix in 3.8 T from pT); pure, tested in `tests/barrel.test.js`. `src/barrel3d.js` draws it (`?view=barrel`); `src/threeUtils.js` holds helpers shared with `renderer3d.js`. Convention constants and their open questions: `docs/OPEN_DECISIONS.md` §5.
+- `src/tour.js`: guided-tour timeline (`?tour`), pure and tested in `tests/tour.test.js`; `src/tourPlayer.js` plays it in the page; `scripts/record-tour.mjs` (`npm run record:tour`) records it to MP4 with headless Chrome + ffmpeg. The tour spreads the extra events in azimuth for display only (labelled on screen); keep every drawn track and charge from PixelAV data.
 - `src/pixelMap2d.js`: 2D top-view pixel map (the default view; `?view=3d` for 3D): pure layout/marker/label/axis-tick helpers plus canvas drawing. Tested in `tests/pixelMap2d.test.js`.
 - `docs/SETUP.md`, `docs/USER_GUIDE.md`: install and usage docs. Update them when commands or controls change.
 - `index.html` UI rule: controls that apply to one view carry `view-2d` / `view-3d` / `view-barrel` and are hidden in the others (`no-barrel` hides a control only in the barrel view); one name and colour per concept (Surface z = 0, Midplane z = −50 µm, Exit z = −100 µm) across toggles, legend, labels and readout.
 - `src/pixelav.js`, `src/eventSource.js`, `src/dataPanel.js`: PixelAV simulated-event mode (decoder + mapping, Range loader, UI). Charge colours come only from loaded simulated events (`pixelShading`).
 - `scripts/pixelav_convert.py`: Parquet → sparse converter (Python + pyarrow, see `requirements.txt`). Format and conventions: `docs/PIXELAV_DATA.md`.
-- `vendor/three/`: unmodified Three.js r187 (MIT), loaded via the import map in index.html. No npm install.
+- `vendor/three/`: unmodified Three.js r187 (MIT), loaded via the import map in index.html (including the `addons/lines/` wide lines used by the barrel tracks). No npm install.
 - `src/main.js`: UI state, input validation, animation, interaction.
 - `tests/*.test.js`: regression tests. Add tests for any new geometry or hit logic.
 - `legacy/original-single-file.html`: untouched historical reference; useful if you need to compare visual behavior.

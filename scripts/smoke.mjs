@@ -3,7 +3,8 @@
 // 2D, 3D and barrel views in headless Chrome and checks that the page loads
 // without exceptions, shows an event, that the display-only Z stretch never
 // changes the physical trace, and that the barrel view places the sensor from
-// y-local, bends the track back to the beam axis and frames the End-on preset. Needs Chrome (CHROME=/path overrides) and Node 22+.
+// y-local, bends the track back to the beam axis and frames the End-on preset, and
+// that the guided tour (?tour) steps through its three views and plays, pauses and exits live. Needs Chrome (CHROME=/path overrides) and Node 22+.
 //
 //   npm run test:smoke
 import { spawn, spawnSync } from 'node:child_process';
@@ -73,6 +74,36 @@ const runs = [
       // The track is a helix from pT that reaches the beam axis; End-on looks along the beam at the sensor's z.
       { expect: 'pixelSensorDebug.barrel.helix !== null && pixelSensorDebug.barrel.impactParameter < 1' },
       { click: '#barrelPreset [data-value=endOn]', wait: 600, expect: "pixelSensorDebug.barrelView.preset === 'endOn' && Math.abs(pixelSensorDebug.barrelView.cameraTarget[0] - pixelSensorDebug.barrel.placement.z / 1000) < 1e-6 && Math.hypot(pixelSensorDebug.barrelView.cameraPosition[1], pixelSensorDebug.barrelView.cameraPosition[2]) < 1e-6" }],
+  },
+  {
+    // The guided tour: starts on the example events, and each part of the timeline opens its view.
+    name: 'Tour',
+    url: `${base}?tour=capture`,
+    steps: [
+      { wait: 3000, js: 'window.tour.ready.then((r) => r.events.length)', expect: 'pixelSensorDebug.barrelView.overlayCount === 5' }, // the 6 examples: 1 featured + 5 around it
+      { js: 'window.tour.seek(14).then(() => pixelSensorDebug.state.view)', expect: "pixelSensorDebug.state.view === 'barrel' && pixelSensorDebug.barrelView.preset === 'custom'" },
+      { js: 'window.tour.seek(22).then(() => pixelSensorDebug.state.view)', expect: "pixelSensorDebug.state.view === '3d' && pixelSensorDebug.state.progress > 0.5" },
+      { js: 'window.tour.seek(33).then(() => pixelSensorDebug.state.view)', expect: "pixelSensorDebug.state.view === '2d' && pixelSensorDebug.mapWindow.x1 - pixelSensorDebug.mapWindow.x0 < 2400" },
+      { expect: "document.body.classList.contains('tour') && getComputedStyle(document.querySelector('.control-panel')).display === 'none'" },
+    ],
+  },
+  {
+    // The live tour: it plays by itself, Space pauses and resumes it, the viewer's keys do not move the
+    // camera, and Esc returns to the viewer. Each check is in its own step, after the step that acts.
+    name: 'Live tour',
+    url: `${base}?tour`,
+    steps: [
+      { wait: 3000, js: 'window.tour.ready.then(() => window.__a = pixelSensorDebug.barrelView.cameraPosition)' },
+      { wait: 800, expect: 'Math.hypot(...pixelSensorDebug.barrelView.cameraPosition.map((v, i) => v - window.__a[i])) > 1' }, // playing
+      { js: 'window.dispatchEvent(new KeyboardEvent("keydown", { key: " " })), window.__p = pixelSensorDebug.barrelView.cameraPosition, "paused"' },
+      { wait: 800, expect: 'Math.hypot(...pixelSensorDebug.barrelView.cameraPosition.map((v, i) => v - window.__p[i])) < 1e-6' },
+      { js: 'document.getElementById("frame").dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true })), "viewer key"' },
+      { wait: 300, expect: "pixelSensorDebug.barrelView.preset === 'custom' && Math.hypot(...pixelSensorDebug.barrelView.cameraPosition.map((v, i) => v - window.__p[i])) < 1e-6" },
+      { js: 'window.dispatchEvent(new KeyboardEvent("keydown", { key: " " })), "resumed"' },
+      { wait: 800, expect: 'Math.hypot(...pixelSensorDebug.barrelView.cameraPosition.map((v, i) => v - window.__p[i])) > 1' },
+      { js: 'window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })), "esc"' },
+      { wait: 2500, expect: "!new URLSearchParams(location.search).has('tour') && !document.body.classList.contains('tour')" },
+    ],
   },
 ];
 let failed = false;

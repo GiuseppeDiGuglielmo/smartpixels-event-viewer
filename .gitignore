@@ -13,3 +13,6 @@ data/
 __pycache__/
 .venv/
 *.pyc
+
+# Tour recordings (npm run record:tour)
+*.mp4

@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
+import { Line2 } from 'three/addons/lines/Line2.js';
+import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { SENSOR, progressAtZ } from './geometry.js';
 import {
   BARREL, yLocalOf, localToBarrel, localDirToBarrel, barrelTrack, barrelPointAtProgress, pointOnHelix,
@@ -28,7 +31,7 @@ const COLORS = Object.freeze({
   slabEdge: 0x9cc4e0,
   gridMinor: 0x9fd8f5,
   gridAxis: 0xd6eafa,
-  particle: 0xffb050,
+  particle: 0xffffff,
   approach: 0xff9c55,
   inSilicon: 0xfff0a0,
   top: 0x62f5f3,
@@ -48,6 +51,7 @@ const PRESETS = Object.freeze({
 });
 const FOV = 35;
 
+const TRACK_WIDTH = 1.5; // px, at any zoom (wide lines; plain WebGL lines are 1 px)
 const HELIX_SEGMENTS = 256; // smooth even for the tightest dataset helix (ρ ≈ 27 mm, about 70° of turn)
 const mm = (um) => `${Number((um / 1000).toFixed(1))} mm`;
 const signedMm = (um) => `${um < 0 ? '−' : '+'}${Number((Math.abs(um) / 1000).toFixed(1))} mm`;
@@ -122,6 +126,9 @@ function setup({ renderer, frame, getState, onPresetChange }) {
   let trackKey = '';
   let track = null; // { data: barrelTrack(...), particle, markers: [{ object, progress, flag }], sensorDot }
   let sensorDot = null;
+  let reveal = 1; // how much of the track, from the vertex, is drawn (the tour grows it)
+  let overlayGroup = null; // other events (tour): [{ group, line, count, head, points, slab, edges, materials }]
+  let overlays = [];
   let preset = 'barrel';
   let applyingCamera = false;
   let dirty = true;
@@ -147,9 +154,34 @@ function setup({ renderer, frame, getState, onPresetChange }) {
     if (dashed) line.computeLineDistances();
     return line;
   };
+  // Tracks: a constant width in screen pixels at any zoom (WebGL lines are 1 px).
+  const wideLine = (points, color, width, opacity = 1) => {
+    const geometry = new LineGeometry();
+    geometry.setPositions(points.flatMap((p) => [p.x, p.y, p.z]));
+    const material = new LineMaterial({ color, linewidth: width, transparent: true, opacity, depthWrite: false });
+    return new Line2(geometry, material);
+  };
+  /** Show the first n points of a wide line (n − 1 segments). */
+  const showPoints = (line, n) => { line.geometry.instanceCount = Math.max(0, n - 1); };
+  // Round dots: WebGL points are squares, so each is masked by a disc with a soft, antialiased edge.
+  const disc = (() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    const glow = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    glow.addColorStop(0, '#fff');
+    glow.addColorStop(0.82, '#fff');
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 64, 64);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  })();
+  keep.add(disc);
   const dot = (position, color, size, opacity = 1) => {
     const geometry = new THREE.BufferGeometry().setFromPoints([position]);
-    const material = new THREE.PointsMaterial({ color, size, sizeAttenuation: false, transparent: true, opacity, depthTest: false });
+    const material = new THREE.PointsMaterial({ color, size, map: disc, sizeAttenuation: false, transparent: true, opacity, depthTest: false });
     const points = new THREE.Points(geometry, material);
     points.renderOrder = 10;
     return points;
@@ -290,11 +322,11 @@ function setup({ renderer, frame, getState, onPresetChange }) {
     pixelTexture.needsUpdate = true;
 
     // From the vertex to the sensor: the helix in the 3.8 T field when the event gives pT, else straight.
-    const approach = data.helix
-      ? Array.from({ length: HELIX_SEGMENTS }, (_, i) => V(pointOnHelix(data.helix, i / HELIX_SEGMENTS))).concat(V(data.top))
-      : [V(data.vertex), V(data.top)];
-    trackGroup.add(lineOf(approach, COLORS.approach, 0.95));
-    trackGroup.add(lineOf([V(data.top), V(data.exit)], COLORS.inSilicon, 1));
+    const approach = approachPoints(data);
+    const approachLine = wideLine(approach, COLORS.approach, TRACK_WIDTH, 0.95);
+    trackGroup.add(approachLine);
+    const siliconLine = wideLine([V(data.top), V(data.exit)], COLORS.inSilicon, TRACK_WIDTH);
+    trackGroup.add(siliconLine);
     trackGroup.add(dot(V(data.vertex), COLORS.approach, 8, 0.9));
     if (s.showBarrelLabels && data.vertexBehind) { // a vertex downstream of the sensor (extreme tangential slope) is not labelled
       const label = makeLabel(`vertex z = ${signedMm(data.vertex.x)}${data.impactParameter >= 50 ? ` · d₀ ${Number((data.impactParameter / 1000).toFixed(1))} mm` : ''}${data.helix ? ` · ρ ${Number((data.helix.radius / 1e6).toFixed(2))} m` : ''}${data.inLuminousRegion ? '' : ' · outside the luminous region'}`, 'start', [0.5, 1.4]);
@@ -311,16 +343,97 @@ function setup({ renderer, frame, getState, onPresetChange }) {
     mark('markTop', data.top, SENSOR.zTop, COLORS.top);
     mark('markMid', data.mid, SENSOR.zMid, COLORS.mid);
     mark('markExit', data.exit, SENSOR.zBottom, COLORS.exit);
-    const particle = dot(new THREE.Vector3(), COLORS.particle, 11); // at the origin; updateDynamic sets its position
+    const particle = dot(new THREE.Vector3(), COLORS.particle, 10); // white disc at the origin; updateDynamic sets its position
     trackGroup.add(particle);
-    track = { data, particle, markers };
+    const head = dot(approach[0].clone(), COLORS.approach, 9); // tip of the track while it grows (the tour)
+    head.visible = false;
+    trackGroup.add(head);
+    track = { data, particle, markers, approachLine, approach, siliconLine, head };
     scene.add(trackGroup);
+  }
+
+  /** The track from the vertex to the top crossing: the helix, or a straight line, as HELIX_SEGMENTS + 1 points. */
+  function approachPoints(data) {
+    return Array.from({ length: HELIX_SEGMENTS + 1 }, (_, i) => {
+      const u = i / HELIX_SEGMENTS;
+      if (data.helix) return i === HELIX_SEGMENTS ? V(data.top) : V(pointOnHelix(data.helix, u));
+      return V(data.vertex).lerp(V(data.top), u);
+    });
+  }
+
+  /** Points drawn of a line of `count` points when a fraction r of it is shown. */
+  const revealCount = (r, count) => (r <= 0 ? 0 : r >= 1 ? count : Math.max(2, Math.round(r * (count - 1)) + 1));
+
+  /* ------------------------------------------------------------------ */
+  // Other events, drawn around the beam axis for the tour. Each is the event's
+  // own barrelTrack (sensor placement, helix), rotated by a display azimuth φ
+  // about the beam axis, which maps a helix in the axial field to a helix.
+  const OVERLAY_COLORS = [0x5ad8ff, 0xb48cff, 0xff7ab6, 0x7dffb0, 0xffd84d, 0x6f9bff, 0xff8f6b, 0x9df0ff];
+
+  function setOverlays(items = []) {
+    if (overlayGroup) { scene.remove(overlayGroup); disposeTree(overlayGroup, keep); }
+    overlayGroup = null;
+    overlays = [];
+    dirty = true;
+    if (!items.length) return;
+    overlayGroup = new THREE.Group();
+    const W = 2 * SENSOR.halfX;
+    const D = 2 * SENSOR.halfY;
+    const T = SENSOR.thickness;
+    items.forEach((item, i) => {
+      const data = barrelTrack(item.params);
+      const color = item.color ?? OVERLAY_COLORS[i % OVERLAY_COLORS.length];
+      const group = new THREE.Group();
+      group.rotation.x = item.phi ?? 0;
+      const sensor = new THREE.Group();
+      sensor.matrixAutoUpdate = false;
+      sensor.matrix.copy(sensorFrame(data.placement));
+      const box = new THREE.BoxGeometry(W, D, T);
+      const slab = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide }));
+      slab.position.z = -T / 2;
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.5 }));
+      edges.position.z = -T / 2;
+      sensor.add(slab, edges);
+      group.add(sensor);
+      const points = approachPoints(data);
+      const line = wideLine(points, color, TRACK_WIDTH, 0.95);
+      group.add(line);
+      const head = dot(points[0].clone(), color, 7);
+      group.add(head);
+      overlayGroup.add(group);
+      overlays.push({ line, count: points.length, head, points, slab, edges });
+    });
+    scene.add(overlayGroup);
+    setOverlayStyle({});
+  }
+
+  /** Per frame (tour): how far each overlay track has grown (0..1) and the overall opacity of the overlays. */
+  function setOverlayStyle({ reveals = [], opacity = 1 }) {
+    overlays.forEach((o, i) => {
+      const r = reveals[i] ?? 1;
+      const n = revealCount(r, o.count);
+      showPoints(o.line, n);
+      o.head.visible = r > 0;
+      o.head.position.copy(o.points[Math.max(0, n - 1)]);
+      const lit = r >= 1 ? 1 : 0; // the sensor lights up when its track arrives
+      const sensorOpacity = [0.25 + 0.35 * lit, 0.5 + 0.5 * lit];
+      o.slab.material.opacity = sensorOpacity[0] * opacity;
+      o.edges.material.opacity = sensorOpacity[1] * opacity;
+      o.line.material.opacity = 0.95 * opacity;
+      o.head.material.opacity = opacity;
+    });
+    dirty = true;
   }
 
   /** Per-frame state that follows the animation and the camera, not geometry. */
   function updateDynamic() {
     const s = state();
     if (track) {
+      const shown = revealCount(reveal, track.approach.length);
+      showPoints(track.approachLine, shown);
+      track.siliconLine.visible = reveal >= 1;
+      track.head.visible = reveal > 0 && reveal < 1;
+      if (track.head.visible) track.head.position.copy(track.approach[shown - 1]);
       const at = barrelPointAtProgress(track.data, s.progress);
       track.particle.position.copy(V(at));
       for (const m of track.markers) m.object.visible = s.progress >= m.progress - 1e-9;
@@ -351,24 +464,39 @@ function setup({ renderer, frame, getState, onPresetChange }) {
     dirty = true;
   }
 
+  /** Camera of a preset for the current window and track: { target (Vector3), direction, distance, fov }. */
+  function presetPose(name) {
+    const fov = PRESETS[name]?.fov ?? FOV;
+    const tanV = Math.tan(THREE.MathUtils.degToRad(fov) / 2);
+    if (name === 'endOn') {
+      // The barrel cross-section with some margin, centred on the beam axis at the sensor's z.
+      const half = BARREL.radius * K + 4;
+      return { target: new THREE.Vector3(sensorCenter.x, 0, 0), direction: PRESETS.endOn.dir, distance: (1.15 * half) / (tanV * Math.min(1, camera.aspect)), fov };
+    }
+    if (name === 'sensor') {
+      return { target: track ? V(track.data.top) : sensorCenter.clone(), direction: PRESETS.sensor.dir, distance: PRESETS.sensor.distance, fov };
+    }
+    const distance = 1.4 * Math.max((BARREL.halfLength * K + 5) / (tanV * camera.aspect), (BARREL.radius * K * 2.4) / tanV);
+    return { target: new THREE.Vector3(0, 0, 0), direction: PRESETS.barrel.dir, distance, fov };
+  }
+
+  function setFov(fov) {
+    if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  }
+
   function setPreset(name) {
     preset = PRESETS[name] ? name : 'barrel';
-    const fov = PRESETS[preset].fov ?? FOV;
-    if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    if (preset === 'endOn') {
-      // The barrel cross-section with some margin, centred on the beam axis at the sensor's z.
-      const tanV = Math.tan(THREE.MathUtils.degToRad(fov) / 2);
-      const half = BARREL.radius * K + 4;
-      placeCamera(new THREE.Vector3(sensorCenter.x, 0, 0), PRESETS.endOn.dir, (1.15 * half) / (tanV * Math.min(1, camera.aspect)));
-    } else if (preset === 'sensor') {
-      const target = track ? V(track.data.top) : sensorCenter;
-      placeCamera(target, PRESETS.sensor.dir, PRESETS.sensor.distance);
-    } else {
-      const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
-      const distance = 1.4 * Math.max((BARREL.halfLength * K + 5) / (tanV * camera.aspect), (BARREL.radius * K * 2.4) / tanV);
-      placeCamera(new THREE.Vector3(0, 0, 0), PRESETS.barrel.dir, distance);
-    }
+    const pose = presetPose(preset);
+    setFov(pose.fov);
+    placeCamera(pose.target, pose.direction, pose.distance);
     onPresetChange?.(preset);
+  }
+
+  /** Scripted camera (the tour): target in scene mm, direction toward the camera, distance in mm. */
+  function setCamera({ target, direction, distance }) {
+    preset = 'custom';
+    setFov(FOV);
+    placeCamera(new THREE.Vector3(...target), direction, distance);
   }
 
   // Runs before OrbitControls' own wheel handler (capture phase). The target moves
@@ -465,7 +593,9 @@ function setup({ renderer, frame, getState, onPresetChange }) {
     controls.dispose();
     if (staticGroup) disposeTree(staticGroup, keep);
     if (trackGroup) disposeTree(trackGroup, keep);
+    if (overlayGroup) disposeTree(overlayGroup, keep);
     pixelTexture.dispose();
+    disc.dispose();
     renderer.dispose();
     renderer.domElement.remove();
     labelRenderer.domElement.remove();
@@ -493,6 +623,13 @@ function setup({ renderer, frame, getState, onPresetChange }) {
     resize,
     setPreset,
     preset: () => preset,
+    /** The tour's scripted camera and drawing (see tour.js). */
+    presetPose: (name) => { const p = presetPose(name); return { ...p, target: p.target.toArray() }; },
+    setCamera,
+    setReveal: (r) => { reveal = Math.min(1, Math.max(0, r)); dirty = true; },
+    setOverlays,
+    setOverlayStyle,
+    get overlayCount() { return overlays.length; },
     exportPNG,
     dispose,
     /** Read-only numbers for the readout and the integration checks. */

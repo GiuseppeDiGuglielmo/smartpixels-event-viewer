@@ -13,6 +13,7 @@
     "convert:pixelav": "python3 scripts/pixelav_convert.py",
     "test:converter": "python3 scripts/test_pixelav_convert.py",
     "qa:browser": "node scripts/qa-browser.mjs",
+    "record:tour": "node scripts/record-tour.mjs",
     "test:smoke": "node scripts/smoke.mjs"
   },
   "engines": {

@@ -11,6 +11,7 @@ How to get the viewer running on your machine, first with the example events and
 | Viewing | A browser with **WebGL 2** (current Chrome, Firefox, Edge or Safari) | |
 | Converting the dataset only | **Python 3.9 or newer** with `pyarrow` and `numpy` | `python3 --version` |
 | Headless UI checks only | **Google Chrome** and **Node 22 or newer** | `google-chrome --version` |
+| Recording the tour video only | The above and **ffmpeg** (with libx264) | `ffmpeg -version` |
 
 There are no npm packages to install and no build step. Three.js is included in `vendor/three/`.
 

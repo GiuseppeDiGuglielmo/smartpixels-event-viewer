@@ -309,10 +309,13 @@ export function createDataPanel({ state, el, update, stopParticle, dataUrl = './
       update();
     });
     const params = new URLSearchParams(location.search);
-    loadEvent(params.get('file'), Number(params.get('event') ?? 0));
+    return loadEvent(params.get('file'), Number(params.get('event') ?? 0));
   }
 
-  return { bind, syncLockedSlice, get source() { return source; } };
+  /** Index of the file currently selected (or loading). */
+  const currentFile = () => requested?.fileId ?? Number(el('dataFile').value || 0);
+
+  return { bind, syncLockedSlice, loadEvent, ensureSource, currentFile, get source() { return source; } };
 }
 
 export const DATA_DEFAULTS = Object.freeze({
