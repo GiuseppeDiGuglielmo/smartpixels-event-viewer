@@ -12,7 +12,8 @@
 // shot (PNG of the viewport panel into <outdir>). Console messages and
 // uncaught exceptions are printed at the end; the exit code is 1 if any
 // exception was thrown or an expectation failed.
-// WebGL runs on SwiftShader, so no GPU is needed. CHROME=/path/to/chrome overrides the binary.
+// WebGL runs on SwiftShader, so no GPU is needed. CHROME=/path/to/chrome overrides the binary;
+// WINDOW=1440,900 sets the window size (default 1400,1250).
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,7 +32,7 @@ const profile = mkdtempSync(join(tmpdir(), 'pixel-qa-'));
 const chrome = spawn(process.env.CHROME ?? 'google-chrome', [
   '--headless=new', '--no-sandbox', `--user-data-dir=${profile}`,
   '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--hide-scrollbars',
-  '--window-size=1400,1250', `--remote-debugging-port=${port}`, 'about:blank',
+  `--window-size=${/^\d+,\d+$/.test(process.env.WINDOW ?? '') ? process.env.WINDOW : '1400,1250'}`, `--remote-debugging-port=${port}`, 'about:blank',
 ], { stdio: 'ignore' });
 const chromeExited = new Promise((r) => chrome.once('exit', r));
 // Wait for Chrome to exit before deleting its profile (it keeps writing until then).

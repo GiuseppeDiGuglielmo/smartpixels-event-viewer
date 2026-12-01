@@ -10,7 +10,7 @@ This project **displays** PixelAV output. It does not run or replace PixelAV.
 
 | [2D pixel map](assets/preview-pixelav.png) | [3D sensor](assets/preview-3d.png) | [Barrel](assets/preview-barrel.png) |
 |:---:|:---:|:---:|
-| [![The 2D view: one PixelAV event's charge per pixel, with the track and its crossings](assets/preview-pixelav.png)](assets/preview-pixelav.png) | [![The 3D view of the same sensor, with the charge as bars](assets/preview-3d.png)](assets/preview-3d.png) | [![The barrel view: the sensor on the 518 mm barrel, with the track back to the beam axis](assets/preview-barrel.png)](assets/preview-barrel.png) |
+| [![The 2D view: one PixelAV event's charge per pixel, with the track and its crossings](assets/preview-pixelav.png)](assets/preview-pixelav.png) | [![The 3D view of the same event: the charge as bars on the sensor, with the track and its crossings](assets/preview-3d.png)](assets/preview-3d.png) | [![The barrel view: the sensor on the 518 mm barrel, with the track back to the beam axis](assets/preview-barrel.png)](assets/preview-barrel.png) |
 
 ## Quick start
 
