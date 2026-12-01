@@ -8,9 +8,9 @@ This project **displays** PixelAV output. It does not run or replace PixelAV.
 
 *The guided tour (`?tour`), 72 s. Click it for the [MP4 video (720p)](assets/tour.mp4). [Make your own](docs/USER_GUIDE.md#guided-tour-for-talks).*
 
-| [2D pixel map](assets/preview-pixelav.png) | [3D sensor](assets/preview-3d.png) | [Barrel, end-on](assets/preview-barrel.png) |
+| [2D pixel map](assets/preview-pixelav.png) | [3D sensor](assets/preview-3d.png) | [Barrel, end-on (low pT)](assets/preview-barrel.png) |
 |:---:|:---:|:---:|
-| [![The 2D view: one PixelAV event's charge per pixel, with the track and its crossings](assets/preview-pixelav.png)](assets/preview-pixelav.png) | [![The 3D view of the same event: the charge as bars on the sensor, with the track and its crossings](assets/preview-3d.png)](assets/preview-3d.png) | [![The barrel view end-on, along the beam: the track bends in the 3.8 T field from the beam axis to the sensor at R = 30 mm](assets/preview-barrel.png)](assets/preview-barrel.png) |
+| [![The 2D view: one PixelAV event's charge per pixel, with the track and its crossings](assets/preview-pixelav.png)](assets/preview-pixelav.png) | [![The 3D view of the same event: the charge as bars on the sensor, with the track and its crossings](assets/preview-3d.png)](assets/preview-3d.png) | [![The barrel view end-on, along the beam: a 30 MeV track curls in the 3.8 T field (radius of curvature 27 mm) from the beam axis to the sensor at R = 30 mm](assets/preview-barrel.png)](assets/preview-barrel.png) |
 
 ## Quick start
 
