@@ -56,7 +56,20 @@ The **[User guide](docs/USER_GUIDE.md)** explains every control.
 
 ## Commands
 
-| Command | What it does |
+The `Makefile` wraps the most used ones; `make` lists its targets.
+
+```bash
+make start        # viewer in the background (converted data if any, else the examples): http://127.0.0.1:5173/
+make status       # is it running?
+make stop         # stop it
+make test         # JavaScript tests
+make smoke        # headless browser test of all views
+make tour         # record the guided tour to tour.mp4
+```
+
+Settings go on the command line: `make start PORT=8080 SAMPLE=1` (port, example events only), `make convert DATASET=/path/to/parquets JOBS=4`.
+
+| npm command | What it does |
 |---|---|
 | `npm run sample` | Start the viewer with the 6 example events |
 | `npm run dev` | Start the viewer with converted data from `data/pixelav/` |
@@ -147,6 +160,7 @@ smartpixels-event-viewer/
 ├── docs/                     Documentation
 ├── assets/                   Screenshots and the reference drawing
 ├── legacy/                   Original single-file prototype
+├── Makefile                  Shortcuts: make start / stop / status, test, tour (make lists them)
 ├── requirements.txt          Python packages for the converter
 └── CLAUDE.md                 Project rules for Claude Code
 ```

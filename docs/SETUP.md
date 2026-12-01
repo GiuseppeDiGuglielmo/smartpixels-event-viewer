@@ -117,6 +117,15 @@ PIXELAV_DATA=/scratch/pixelav npm run dev
 
 The server has no authentication, so keep it on `127.0.0.1` unless you trust your network.
 
+**In the background, with make.** `make start` runs the same server in the background and returns. It serves the converted data if there is any, otherwise the example events (`SAMPLE=1` forces the examples). `make status` says whether it is running, `make logs` shows its output, and `make stop` stops it. The process id and log are kept in `.run/`. `PORT` and `HOST` work as above, on the command line:
+
+```bash
+make start PORT=8080
+make stop PORT=8080
+```
+
+`make` with no target lists the other shortcuts: tests, the smoke test, recording the tour, converting the dataset.
+
 ## 6. Run on a remote machine
 
 Keep the server on the remote machine's loopback address and forward the port over SSH. On your laptop:
@@ -148,7 +157,7 @@ Converted data only needs regenerating if `docs/PIXELAV_DATA.md` reports a forma
 | Symptom | Cause and fix |
 |---|---|
 | The viewer says **No converted PixelAV data** | You ran `npm run dev` without converted data. Use `npm run sample`, or convert the dataset (section 4). |
-| `EADDRINUSE` when starting | The port is taken, often by a viewer already running. Stop it, or use `PORT=5174 npm run sample`. |
+| `EADDRINUSE` when starting | The port is taken, often by a viewer already running. Stop it (`make stop` if you started it with make), or use `PORT=5174 npm run sample`. |
 | `node: command not found`, or errors on an old Node | Install Node 20 or newer (section 1). |
 | `python3: command not found` | Install Python 3.9 or newer. |
 | `ModuleNotFoundError: No module named 'pyarrow'` | Activate your environment and run `pip install -r requirements.txt`. |

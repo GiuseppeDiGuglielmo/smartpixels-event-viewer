@@ -17,3 +17,7 @@ __pycache__/
 # Tour recordings (npm run record:tour); the README's web copy is kept
 *.mp4
 !assets/tour.mp4
+
+# make start: server pid and log; make qa: screenshots
+.run/
+qa-out/
