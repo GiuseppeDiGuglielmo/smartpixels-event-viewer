@@ -14,6 +14,7 @@
     "test:converter": "python3 scripts/test_pixelav_convert.py",
     "qa:browser": "node scripts/qa-browser.mjs",
     "record:tour": "node scripts/record-tour.mjs",
+    "check:barrel": "node scripts/check-barrel.mjs",
     "test:smoke": "node scripts/smoke.mjs"
   },
   "engines": {

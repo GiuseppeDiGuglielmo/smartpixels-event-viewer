@@ -32,7 +32,8 @@ You are working in **SmartPixels Event Viewer**, an interactive **particle-to-pi
 - `src/pixelMap2d.js`: 2D top-view pixel map (the default view; `?view=3d` for 3D): pure layout/marker/label/axis-tick helpers plus canvas drawing. Tested in `tests/pixelMap2d.test.js`.
 - `docs/SETUP.md`, `docs/USER_GUIDE.md`: install and usage docs. Update them when commands or controls change.
 - `index.html` UI rule: controls that apply to one view carry `view-2d` / `view-3d` / `view-barrel` and are hidden in the others (`no-barrel` hides a control only in the barrel view); one name and colour per concept (Surface z = 0, Midplane z = −50 µm, Exit z = −100 µm) across toggles, legend, labels and readout.
-- `src/pixelav.js`, `src/eventSource.js`, `src/dataPanel.js`: PixelAV simulated-event mode (decoder + mapping, Range loader, UI). Charge colours come only from loaded simulated events (`pixelShading`).
+- `src/pixelav.js`, `src/eventSource.js`, `src/dataPanel.js`: PixelAV simulated-event mode (decoder + mapping, Range loader, UI). Charge colours come only from loaded simulated events (`pixelShading`). `src/eventFilter.js` finds events by truth ranges from the index (pure, `tests/eventFilter.test.js`); it selects events, never changes one.
+- `scripts/check-barrel.mjs` (`npm run check:barrel`): recomputes the dataset-wide evidence behind the barrel conventions with the viewer's own code. Rerun it after changing `src/barrel.js`; `docs/BARREL_REVIEW.md` is the reviewer's guide.
 - `scripts/pixelav_convert.py`: Parquet → sparse converter (Python + pyarrow, see `requirements.txt`). Format and conventions: `docs/PIXELAV_DATA.md`.
 - `vendor/three/`: unmodified Three.js r187 (MIT), loaded via the import map in index.html (including the `addons/lines/` wide lines used by the barrel tracks). No npm install.
 - `src/main.js`: UI state, input validation, animation, interaction.

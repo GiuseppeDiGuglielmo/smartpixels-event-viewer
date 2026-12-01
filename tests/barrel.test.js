@@ -287,3 +287,19 @@ test('helix edge cases: straight fallback for no/absurd pT and for inward tracks
   assert.equal(steep.placement.z, -BARREL_SENSOR.maxZ, 'tan θX = −9 travels toward −z');
   assert.ok(steep.helix && steep.vertex.x > 0, 'vertex on the other side of the centre');
 });
+
+test('scripts/check-barrel.mjs recomputes the barrel conventions on the example events and passes', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const script = fileURLToPath(new URL('../scripts/check-barrel.mjs', import.meta.url));
+  const r = spawnSync(process.execPath, [script, '--sample', '--json'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.events, 6);
+  // The statistical checks (correlations, reaching the end, uniformity) need the full dataset: skipped, not passed.
+  const skipped = out.checks.filter((c) => c.status === 'skip').map((c) => c.n);
+  assert.deepEqual(skipped, [1, 2, 9, 12]);
+  assert.ok(out.checks.length === 12 && out.checks.every((c) => c.status === 'ok' || c.status === 'skip'));
+  // The fit is sensitive: R off by 0.1 mm or B by 0.01 T is far worse than the nominal residual.
+  const nominal = out.checks.find((c) => c.n === 3).value;
+  assert.ok(out.fitSensitivity.every((v) => v.rms > 50 * nominal));
+});

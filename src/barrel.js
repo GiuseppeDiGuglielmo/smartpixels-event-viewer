@@ -38,7 +38,8 @@ export const BARREL = Object.freeze({
   // The luminous region: a 1 × 1 × 1 mm cube at the centre of the barrel, as in
   // the dimensioned drawing. The dataset's tracks all start at its centre point:
   // across the beam the helix reaches the axis within 0.5 µm on every event, and
-  // along it any vertex spread is below a few µm (the 259.000 mm edge would blur).
+  // along it any vertex spread is below a few µm (the 259.000 mm edge would blur), if
+  // that edge is the barrel's end rather than a cut on the generated angle.
   luminousHalf: 500,
   field: 3.8, // T, along the beam (PixelAV dataset settings); bends the track back to the vertex
 });

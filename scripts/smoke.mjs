@@ -54,6 +54,12 @@ const runs = [
     steps: [
       ...common,
       { expect: "pixelSensorDebug.state.view === '2d'" },
+      // Find by truth: |pT| ≤ 0.2 GeV matches examples 0, 1 and 2; the next match after event 0 is event 1.
+      { set: { f_pt_max: '0.2' }, wait: 500, expect: "document.getElementById('matchCount').textContent.startsWith('3 of 6')" },
+      { click: 'matchNext', wait: 900, expect: 'pixelSensorDebug.event.eventIndex === 1 && Math.abs(pixelSensorDebug.event.truth.pt) <= 0.2' },
+      // A non-number is an error (not an empty field): no stepping.
+      { set: { f_pt_min: 'x' }, wait: 400, expect: "document.getElementById('matchCount').textContent.startsWith('check the ranges') && document.getElementById('matchNext').disabled" },
+      { set: { f_pt_min: '', f_pt_max: '' }, wait: 300 },
       { click: 'viewBarrel', wait: 1500, expect: "pixelSensorDebug.state.view === 'barrel'" }, // opened from the toggle, not the URL
       { click: 'view2d', wait: 500, expect: "pixelSensorDebug.state.view === '2d'" },
     ],

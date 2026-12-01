@@ -16,6 +16,8 @@ Start the viewer as described in the [README](../README.md) and open http://127.
 
 In **Event**, pick a **File**, then use ◀ and ▶, type an event number, or press ⤨ for a random event. Below them you always see the event's total **Charge**, the number of **Pixels** shown, and **cotα · cotβ**.
 
+**Find by truth** steps through only the events whose PixelAV truth lies in the ranges you set: **|pT|** in GeV (either charge sign), **cot α** and **cot β**. Leave a field empty for no limit. The line between its ◀ and ▶ says how many events of the file match and where the current one is among them; the search wraps around the file. It reads the file's index, so it is instant and fetches no event. Examples: |pT| ≤ 0.1 GeV gives tracks that visibly curl in the barrel view (291 of 5,000 in `test/part.0`); cot α ≥ 9 (or ≤ −9, a second search) gives the longest clusters. Use the event numbers you find with the tour's `&events=` and `&featured=`.
+
 Open **Event details** for the truth values and charge statistics, and **Track** for the surface, midplane and exit positions, the pixels they fall in, and the path length in silicon.
 
 ## Reading the charge

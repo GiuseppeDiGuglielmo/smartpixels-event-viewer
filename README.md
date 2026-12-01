@@ -42,7 +42,7 @@ This writes about 1.5 GB to `data/pixelav/` (git-ignored) in roughly 8 minutes. 
 
 ## What you can do
 
-- **Browse events** one at a time; each is fetched on demand (about 4 KB).
+- **Browse events** one at a time; each is fetched on demand (about 4 KB). **Find by truth** steps through the events in a |pT|, cot α and cot β range.
 - **Inspect the charge** in a true-aspect 2D map with zoom, drag and per-pixel hover, or in 3D as bars on the sensor.
 - **See it on the barrel**: the **Barrel** view puts the sensor on the 30 mm radius, 518 mm long silicon barrel and extends the event's track back to the beam axis.
 - **Follow time**: play the particle and the 20 charge time slices together, or unlock them with the chain button.
@@ -61,6 +61,7 @@ The **[User guide](docs/USER_GUIDE.md)** explains every control.
 | `npm test` | Run the JavaScript tests (no dataset needed) |
 | `npm run convert:pixelav -- <dir>` | Convert the Parquet dataset (Python) |
 | `npm run test:converter` | Test the converter (Python) |
+| `npm run check:barrel` | Recompute, from the converted data, the dataset-wide evidence for the barrel view's conventions (`-- --sample` for the 6 examples) |
 | `npm run test:smoke` | Headless browser smoke test of the 2D, 3D and barrel views, on the example events (Chrome, Node 22+) |
 | `npm run qa:browser -- <url> <outdir>` | Headless browser check with screenshots (Chrome, Node 22+) |
 | `npm run record:tour` | Record the guided tour to `tour.mp4` (Chrome, ffmpeg, Node 22+) |
@@ -74,6 +75,7 @@ The **[User guide](docs/USER_GUIDE.md)** explains every control.
 | [docs/PIXELAV_DATA.md](docs/PIXELAV_DATA.md) | Data format, memory strategy, coordinate mapping, open conventions |
 | [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) | Detector geometry and requirements |
 | [docs/OPEN_DECISIONS.md](docs/OPEN_DECISIONS.md) | Physics conventions that still need confirming |
+| [docs/BARREL_REVIEW.md](docs/BARREL_REVIEW.md) | Reviewing the barrel view: what is data, drawing or convention, how to check each, and questions for the dataset's author |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
 | [docs/HANDOVER_CLAUDE.md](docs/HANDOVER_CLAUDE.md) | Developing with Claude Code and, optionally, oh-my-claudecode |
 
@@ -125,6 +127,7 @@ smartpixels-event-viewer/
 │   ├── pixelav.js            PixelAV decoding, truth mapping, charge statistics
 │   ├── eventSource.js        One-event-at-a-time loader (HTTP Range, LRU caches)
 │   ├── dataPanel.js          Event browser, time slices, readouts
+│   ├── eventFilter.js        Find events by truth ranges (no DOM)
 │   ├── chargeColors.js       Signed log colour scale
 │   ├── presets.js            Example tracks used by the tests
 │   ├── main.js               UI state, controls, animation
@@ -135,6 +138,7 @@ smartpixels-event-viewer/
 │   ├── test_pixelav_convert.py
 │   ├── qa-browser.mjs        Headless browser check
 │   ├── record-tour.mjs       Records the guided tour to MP4 (npm run record:tour)
+│   ├── check-barrel.mjs      Dataset check of the barrel conventions (npm run check:barrel)
 │   └── smoke.mjs             Browser smoke test (npm run test:smoke)
 ├── tests/                    Node tests and 6 real example events (fixtures/pixelav)
 ├── vendor/three/             Three.js r187 (MIT), unmodified

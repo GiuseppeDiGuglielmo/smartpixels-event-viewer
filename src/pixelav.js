@@ -86,6 +86,11 @@ export function decodeIndex(buffer, truthColumns) {
       if (!Number.isInteger(i) || i < 0 || i >= nEvents) throw new RangeError(`Event ${i} outside 0..${nEvents - 1}`);
       return [offsets[i], offsets[i + 1]];
     },
+    /** One truth column for every event, or null if the manifest has no such column. A view of the shared table, not a copy: read it, never write it. */
+    column(name) {
+      const k = truthColumns ? truthColumns.indexOf(name) : -1;
+      return k < 0 ? null : truth.subarray(k * nEvents, (k + 1) * nEvents);
+    },
     truthOf(i) {
       if (!Number.isInteger(i) || i < 0 || i >= nEvents) throw new RangeError(`Event ${i} outside 0..${nEvents - 1}`);
       const names = truthColumns ?? Array.from({ length: nTruth }, (_, k) => `truth${k}`);

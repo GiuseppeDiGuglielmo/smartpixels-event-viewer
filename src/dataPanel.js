@@ -12,6 +12,7 @@ import {
 } from './pixelav.js';
 import { traceParticle, intersectVolume, progressAtZ } from './geometry.js';
 import { chargeLegend } from './chargeColors.js';
+import { FILTER_FIELDS, parseFilter, matchingEvents, stepMatch } from './eventFilter.js';
 
 const PARTICLE_KEYS = ['x0', 'y0', 'z0', 'thetaX', 'thetaY'];
 const SLICE_ANIMATION_MS = 2400;
@@ -177,12 +178,73 @@ export function createDataPanel({ state, el, update, stopParticle, dataUrl = './
       writeUrl();
       renderReadout();
       update();
+      refreshMatches(); // a new file needs new matches; a new event, a new position among them
     } catch (error) {
       if (token !== loadToken) return;
       const hint = stage === 'source' ? ' Run `npm run sample` for 6 example events, or see docs/SETUP.md to convert the dataset.' : '';
       setStatus(`${error.message}${hint}`, 'error');
       update();
     }
+  }
+
+  /* ---------------- find by truth ---------------- */
+  // The matches are computed from the file's index (truth of every event), never by fetching events.
+  let filterState = { fileId: null, key: '', matches: null, filter: parseFilter({}) };
+  const filterFields = () => Object.fromEntries(FILTER_FIELDS.map((f) => [f.key, { min: el(`f_${f.key}_min`).value, max: el(`f_${f.key}_max`).value }]));
+
+  async function refreshMatches() {
+    const src = source;
+    const fileId = requested?.fileId ?? Number(el('dataFile').value || 0);
+    const filter = parseFilter(filterFields());
+    for (const f of FILTER_FIELDS) {
+      const bad = filter.errors.includes(f.key);
+      el(`f_${f.key}_min`).setAttribute('aria-invalid', String(bad));
+      el(`f_${f.key}_max`).setAttribute('aria-invalid', String(bad));
+    }
+    // The errors are part of the key: a non-number serialises like an empty field (NaN → null).
+    const key = `${fileId}|${filter.errors.join(',')}|${JSON.stringify(filter.ranges)}`;
+    if (!src || (key === filterState.key && filterState.matches)) { renderMatches(); return; }
+    filterState = { fileId, key, matches: null, filter };
+    renderMatches();
+    try {
+      const index = await src.loadIndex(fileId);
+      if (filterState.key !== key) return; // changed meanwhile
+      filterState.matches = matchingEvents({ nEvents: index.nEvents, column: (name) => index.column(name) }, filter);
+    } catch (error) {
+      // Not cached: the next edit (or file change) tries again.
+      if (filterState.key === key) filterState = { ...filterState, key: '', matches: null, failed: error.message };
+    }
+    renderMatches();
+  }
+
+  function renderMatches() {
+    const { matches, filter } = filterState;
+    const out = el('matchCount');
+    const total = source?.manifest.files[filterState.fileId ?? 0]?.events;
+    let text;
+    if (filter.errors.length) text = 'check the ranges (numbers, min ≤ max, |pT| ≥ 0)';
+    else if (filterState.failed) text = `could not read the file's index: ${filterState.failed}`;
+    else if (!matches) text = 'searching…';
+    else if (!filter.active) text = `no ranges set · all ${total ?? matches.length} events`;
+    else if (!matches.length) text = 'no event in this file matches';
+    else {
+      const at = state.event && state.event.fileId === filterState.fileId ? matches.indexOf(state.event.eventIndex) : -1;
+      text = `${matches.length.toLocaleString('en-US')} of ${(total ?? 0).toLocaleString('en-US')} match${at >= 0 ? ` · this is ${at + 1}` : ''}`;
+    }
+    out.textContent = text;
+    const usable = Boolean(matches?.length) && filter.active && !filter.errors.length;
+    el('matchPrev').disabled = !usable;
+    el('matchNext').disabled = !usable;
+  }
+
+  function stepFilter(dir) {
+    const { matches, fileId } = filterState;
+    // While another file loads, these matches belong to the old one.
+    if (!matches?.length || fileId !== (requested?.fileId ?? Number(el('dataFile').value || 0))) return;
+    // From the newest request, so quick clicks step on instead of repeating (as ◀ ▶ do).
+    const current = requested?.fileId === fileId ? requested.index : state.event?.fileId === fileId ? state.event.eventIndex : -1;
+    const next = stepMatch(matches, current, dir);
+    if (next !== null) loadEvent(fileId, next);
   }
 
   /** Animation range inside the silicon, over which locked slices are spread. */
@@ -283,6 +345,11 @@ export function createDataPanel({ state, el, update, stopParticle, dataUrl = './
     };
     el('eventPrev').addEventListener('click', step(-1));
     el('eventNext').addEventListener('click', step(1));
+    for (const f of FILTER_FIELDS) {
+      for (const end of ['min', 'max']) el(`f_${f.key}_${end}`).addEventListener('input', refreshMatches);
+    }
+    el('matchPrev').addEventListener('click', () => stepFilter(-1));
+    el('matchNext').addEventListener('click', () => stepFilter(1));
     el('eventRandom').addEventListener('click', () => {
       const file = source?.manifest.files[Number(el('dataFile').value)];
       if (file) loadEvent(Number(el('dataFile').value), Math.floor(Math.random() * file.events));
