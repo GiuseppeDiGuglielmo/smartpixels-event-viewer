@@ -48,8 +48,8 @@ The converter writes to `data/pixelav/` by default (git-ignored). It is incremen
 | Angles | `cotAlpha` in x–z, `cotBeta` in y–z (bending plane) | Used directly for the drawn track |
 | `n_x`, `n_y`, `n_z` | Described as a unit vector | **Not unit length here** (0.04 to 36), so the viewer does not use them for the direction |
 | `number_eh_pairs` | Pairs created in the active volume | Equals the final total charge |
-| `pt` | GeV; the sign gives the particle's charge sign | Range −4.7 to 4.9 |
-| `y-local` | mm from the array centre to the centre of a flat module | Shown as stored |
+| `pt` | GeV; the sign gives the particle's charge sign | Range −5.0 to 5.0. The barrel view bends the track with it: radius \|pT\|/(0.3·B), side set by the sign |
+| `y-local` | Described as mm from the array centre to the centre of a flat module | Here it is where the **track** crosses the module, from its tangent point: `cotBeta = −tan(atan(u/R) − asin(r·0.3B/(2·pT)))` with u = y-local, R = 30 mm, B = 3.8 T holds to 1.7e-6, and adding `y-entry` breaks it. The barrel view uses it (see [OPEN_DECISIONS](OPEN_DECISIONS.md) §5) |
 
 **Still open after reading these sources:** the (x, y) origin on the 48 × 192 array, the readout face, the size and sign of the expected Lorentz drift, the start time of slice 0, and the charge units. The record states no temperature, threshold or noise. It also lists the irradiated sensors inconsistently (S2 in the text, S1 in its table).
 
@@ -118,7 +118,7 @@ Data angles reach about ±84° (|cotα| up to about 9.8).
   - the start height above the sensor (`z0`, which only moves the start point along the truth line).
 - There is no demo source or made-up pixel response; PixelAV is the only data source.
 - **Negative charge is real data and is drawn.** In a 2,000-event sample (4 files), every event has negative pixels in slices 0–10, none from slice 11 on, down to −2,333 e⁻ and typically about 8 % of the event's maximum. The 3D charge bars still show positive charge only.
-- **Not interpreted:** columns such as `pt`, `y-local`, `offset1/2` and `*_atEdge` are shown as stored. From the data, `offset1` tracks y-midplane and `offset2` tracks x-midplane (r ≈ 0.98).
+- **Not interpreted:** columns such as `offset1/2` and `*_atEdge` are shown as stored. In the barrel view, `y-local` places the sensor and `pt` bends the track. From the data, `offset1` tracks y-midplane and `offset2` tracks x-midplane (r ≈ 0.98).
 
 ## Tests
 

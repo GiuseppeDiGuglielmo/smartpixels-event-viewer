@@ -8,7 +8,7 @@ This project **displays** PixelAV output. It does not run or replace PixelAV.
 
 ![The 3D view of the same sensor](assets/preview-3d.png)
 
-![The barrel view: one sensor group on the 400 mm barrel with the track back to the beam axis](assets/preview-barrel.png)
+![The barrel view: one sensor group on the 518 mm barrel with the track back to the beam axis](assets/preview-barrel.png)
 
 ## Quick start
 
@@ -44,7 +44,7 @@ This writes about 1.5 GB to `data/pixelav/` (git-ignored) in roughly 8 minutes. 
 
 - **Browse events** one at a time; each is fetched on demand (about 4 KB).
 - **Inspect the charge** in a true-aspect 2D map with zoom, drag and per-pixel hover, or in 3D as bars on the sensor.
-- **See it on the barrel**: the **Barrel** view puts the sensor on the 30 mm radius, 400 mm long silicon barrel and extends the event's track back to the beam axis.
+- **See it on the barrel**: the **Barrel** view puts the sensor on the 30 mm radius, 518 mm long silicon barrel and extends the event's track back to the beam axis.
 - **Follow time**: play the particle and the 20 charge time slices together, or unlock them with the chain button.
 - **Choose what is drawn**: the trajectory inside and outside the sensor, the surface, midplane and exit crossings, the pixels crossed, and a charge threshold.
 - **Read axes** in µm or in pixels from the sensor centre, and **save** the current view as a PNG.
@@ -100,7 +100,7 @@ y(z) = y0 + (z0 - z) * tan(thetaY)
 ## What this is not
 
 - **The charge is PixelAV output.** The viewer does not simulate energy deposition, drift, diffusion, induced signal or noise, and adds no pixel response of its own.
-- **The track is a straight line**, with no magnetic field, multiple scattering, delta rays or energy loss.
+- **The track is a straight line** in the 2D and 3D views. The barrel view bends it in the 3.8 T field using the event's pT. There is no multiple scattering, delta rays or energy loss.
 - **Locking the particle to the charge is a display mapping**, not a physical time axis.
 - **Three PixelAV conventions are still open** (origin, readout face and a y offset of about −16 µm). See [docs/PIXELAV_DATA.md](docs/PIXELAV_DATA.md).
 

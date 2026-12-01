@@ -55,23 +55,27 @@ The toolbar shows the current azimuth and elevation. Charge bars rise above the 
 
 ## The barrel view
 
-Shows the one 48 × 192 sensor group on the **whole silicon pixel barrel** (radius R = 30 mm, length L = 400 mm) and the event's truth track extended back to the beam axis. It needs WebGL; without it the Barrel button opens the 3D view instead.
+Shows the one 48 × 192 sensor group on the **whole silicon pixel barrel** (radius R = 30 mm, length L = 518 mm) and the event's truth track extended back to the beam axis. It needs WebGL; without it the Barrel button opens the 3D view instead.
 
 | Control | Action |
 |---|---|
-| **Whole barrel / Sensor close-up** | Frame the 400 mm barrel, or the 2.4 mm sensor where the track enters it |
+| **Whole barrel / Sensor close-up / End-on** | Frame the 518 mm barrel, the 2.4 mm sensor where the track enters it, or look along the beam to see the track bend in the transverse plane |
 | Drag, right-drag, wheel | Rotate, move, zoom (the key **0** reframes the whole barrel). The wheel zooms toward what is under the cursor and slows down as it gets close, so you can go from the whole barrel to the sensor without panning; it passes through the see-through barrel shell but stops just before the sensor |
-| **Luminous region** | The interaction region along the beam axis (±100 mm; drawn 1 mm across, an assumption) |
+| **Luminous region** | The 1 × 1 × 1 mm cube at the centre of the barrel where collisions happen. In this dataset every track starts at its centre point (see below) |
 | **Dimensions** | R, L, the axis, the z ends, the vertex and the sensor size |
 
 What you see:
 
-- The track is the loaded event's truth line (`cotα`, `cotβ`, entry point), straight and extended **back** to its closest approach to the beam axis, the **vertex**. The **Track** panel gives its z, its impact parameter (distance from the axis), and whether the z lies in ±100 mm.
-- The sensor is placed at the end of the barrel the track is heading toward (z = ±198.8 mm, its outer edge flush with the barrel end), so the track always points away from the interaction region. Only the position changes; the sensor's pixel addresses and axes do not.
-- The sensor's 50 µm axis (x) runs **along the beam**, y runs around the barrel, and the top face looks at the beam axis. This orientation is an open convention (see [OPEN_DECISIONS](OPEN_DECISIONS.md)).
+- The track runs **back** from the event's PixelAV crossing (`cotα`, `cotβ`, entry point) to its closest approach to the beam axis, the **vertex**. Outside the sensor it is a **helix** in the 3.8 T field: its radius ρ = |pT| / (0.3 × 3.8 T) comes from the event's pT (shown on the vertex label), and it bends toward the side set by the sign of pT. **End-on** shows the bend best; it is clear for low-pT tracks (ρ of a few cm) and slight above about 1 GeV, so zoom in. Inside the 100 µm of silicon the track is the PixelAV straight line. The **Track** panel gives the vertex z, its impact parameter (distance from the axis), and whether it lies in the luminous region (always, for the dataset: every track starts at its centre point, within 0.5 µm across the beam and a few µm along it).
+- Where the sensor sits comes from the event where the data allows it (evidence in [OPEN_DECISIONS](OPEN_DECISIONS.md) §5):
+  - **Around the module:** the track crosses the flat module at the event's `y-local` from its tangent point. The dashed line shows that distance and the sensor label gives the value. The module is flat, so away from the tangent point the sensor sits up to about 1 mm outside the drawn cylinder.
+  - **Along the beam:** each event gives the distance between the vertex and the hit along the beam (cot θ times the curved path length, with cot θ = cotα/√(1+cot²β)), and the dataset as a whole shows a point-like vertex with hits spread evenly over |z| ≤ 259 mm. So the vertex is at z = 0 and the sensor sits where the track crosses, anywhere along the 518 mm barrel. Near an end the sensor can overhang it by up to 1.2 mm.
+  - **Around the beam (azimuth):** not in the data, so always at the top.
+  Only the position changes; the sensor's pixel addresses and axes do not.
+- The sensor's 50 µm axis (x) runs **along the beam**, y runs around the barrel, and the top face looks at the beam axis.
 - The charge colours, threshold, time slices and **Play** work as in the other views. The particle flies from the vertex to the sensor, then through the silicon while the charge builds up.
-- No Z stretch is applied: the 100 µm thickness is drawn true, so the sensor is a thin tile on the barrel. The tile is flat; the barrel's curvature across 2.4 mm (about 24 µm) is not drawn.
-- The impact parameter of a PixelAV event mostly reflects where the track happens to enter the 2.4 mm tile, which is not tied to a beamline vertex, so it is reported but not judged against the luminous region.
+- No Z stretch is applied: the 100 µm thickness is drawn true, so the sensor is a thin flat tile.
+- With the helix the track reaches the beam axis: the impact parameter is below 1 µm for every event of the dataset. A straight line would miss it by a median 1.1 mm. Multiple scattering and energy loss are not modelled.
 
 ## Playback
 

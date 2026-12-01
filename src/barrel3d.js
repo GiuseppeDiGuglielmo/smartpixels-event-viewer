@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { SENSOR, progressAtZ } from './geometry.js';
 import {
-  BARREL, localToBarrel, localDirToBarrel, barrelTrack, barrelPointAtProgress,
+  BARREL, yLocalOf, localToBarrel, localDirToBarrel, barrelTrack, barrelPointAtProgress, pointOnHelix,
 } from './barrel.js';
 import { BARREL_SCENE_SCALE as K, toBarrelScene } from './sceneTransform.js';
 import { fillPixelRgba } from './chargeColors.js';
@@ -11,7 +11,7 @@ import { disposeTree, makeLabel } from './threeUtils.js';
 
 /**
  * WebGL view of one sensor group on the silicon pixel barrel (R = 30 mm,
- * L = 400 mm), with the PixelAV truth track drawn back to the beam axis.
+ * L = 518 mm), with the PixelAV truth track drawn back to the beam axis.
  *
  * All positions come from barrel.js in physical µm and are mapped to the
  * scene at 1 unit = 1 mm. Nothing here decides hits or pixels; no Z stretch is
@@ -42,8 +42,13 @@ const PRESETS = Object.freeze({
   // From inside the barrel looking radially outward at the top face, so the
   // pads read as in the 2D map (x to the right when the sensor's x runs along the beam).
   sensor: { dir: [-0.35, -0.8, 0.5], distance: 7.5 },
+  // Along the beam, through a narrow field of view so the picture is nearly
+  // orthographic: the transverse (r-φ) plane, where the 3.8 T field bends the track.
+  endOn: { dir: [1, 0, 0], fov: 1.5 },
 });
+const FOV = 35;
 
+const HELIX_SEGMENTS = 256; // smooth even for the tightest dataset helix (ρ ≈ 27 mm, about 70° of turn)
 const mm = (um) => `${Number((um / 1000).toFixed(1))} mm`;
 const signedMm = (um) => `${um < 0 ? '−' : '+'}${Number((Math.abs(um) / 1000).toFixed(1))} mm`;
 const V = (p) => new THREE.Vector3(...toBarrelScene(p));
@@ -72,7 +77,7 @@ function setup({ renderer, frame, getState, onPresetChange }) {
   frame.insertBefore(labelRenderer.domElement, renderer.domElement.nextSibling);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 4000);
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.01, 4000);
   scene.add(new THREE.AmbientLight(0xbfd6ff, 1.1));
   const sun = new THREE.DirectionalLight(0xffffff, 1.6);
   sun.position.set(-60, 140, 90);
@@ -83,8 +88,8 @@ function setup({ renderer, frame, getState, onPresetChange }) {
   controls.dampingFactor = 0.12;
   controls.screenSpacePanning = true;
   controls.minDistance = 0.05;
-  controls.maxDistance = 1500;
-  // The scene spans 400 mm (barrel) down to 0.1 mm (sensor thickness). OrbitControls
+  controls.maxDistance = 10000; // the end-on view sits about 3 m away (more in a portrait window)
+  // The scene spans 518 mm (barrel) down to 0.1 mm (sensor thickness). OrbitControls
   // scales the distance to the orbit target on each wheel step, so with the target
   // fixed at the barrel centre the zoom crawls toward the beam axis and never reaches
   // the sensor. Instead, zoom toward the cursor and, before each step, move the target
@@ -100,6 +105,7 @@ function setup({ renderer, frame, getState, onPresetChange }) {
     return m;
   };
   let sensorCenter = new THREE.Vector3();
+  const placementKey = (p) => `${p.alongBeam}|${p.z}|${p.offset}`;
 
   const texData = new Uint8Array(SENSOR.pixelsX * SENSOR.pixelsY * 4);
   const pixelTexture = new THREE.DataTexture(texData, SENSOR.pixelsX, SENSOR.pixelsY, THREE.RGBAFormat);
@@ -152,7 +158,7 @@ function setup({ renderer, frame, getState, onPresetChange }) {
   /* ------------------------------------------------------------------ */
   function buildStatic(placement) {
     const s = state();
-    const key = `${s.showGrid}|${s.showLuminous}|${s.showBarrelLabels}|${placement.z}`;
+    const key = `${s.showGrid}|${s.showLuminous}|${s.showBarrelLabels}|${placementKey(placement)}|${yLocalOf(s)}`;
     if (key === staticKey) return;
     staticKey = key;
     sensorCenter = V(localToBarrel({ x: 0, y: 0, z: 0 }, placement));
@@ -179,18 +185,14 @@ function setup({ renderer, frame, getState, onPresetChange }) {
     }
     staticGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(rails), new THREE.LineBasicMaterial({ color: COLORS.shellLine, transparent: true, opacity: 0.22 })));
 
-    // Beam axis, and the luminous region along it.
+    // Beam axis, and the luminous region: a 1 × 1 × 1 mm cube at the centre.
     const ext = H + 20;
     staticGroup.add(lineOf([new THREE.Vector3(-ext * K, 0, 0), new THREE.Vector3(ext * K, 0, 0)], COLORS.axis, 0.7, true));
     if (s.showLuminous) {
-      const lh = BARREL.luminousHalfLength;
-      const body = new THREE.Mesh(
-        new THREE.CylinderGeometry(BARREL.luminousRadius * K, BARREL.luminousRadius * K, 2 * lh * K, 24),
-        new THREE.MeshBasicMaterial({ color: COLORS.luminous, transparent: true, opacity: 0.5, depthWrite: false }),
-      );
-      body.rotation.z = Math.PI / 2;
-      staticGroup.add(body);
-      staticGroup.add(lineOf([new THREE.Vector3(-lh * K, 0, 0), new THREE.Vector3(lh * K, 0, 0)], COLORS.luminous, 0.9)); // stays visible when far away
+      const side = 2 * BARREL.luminousHalf * K;
+      const cube = new THREE.BoxGeometry(side, side, side);
+      staticGroup.add(new THREE.Mesh(cube, new THREE.MeshBasicMaterial({ color: COLORS.luminous, transparent: true, opacity: 0.35, depthWrite: false })));
+      staticGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(cube), new THREE.LineBasicMaterial({ color: COLORS.luminous })));
     }
 
     // The sensor group, in its own local frame in µm.
@@ -239,7 +241,15 @@ function setup({ renderer, frame, getState, onPresetChange }) {
     }
     staticGroup.add(sensor);
 
-    // A fixed-size marker so the 2.4 mm tile can be found in the 400 mm barrel; hidden when close.
+    // The flat module the sensor lies on: from its tangent point on the barrel,
+    // along r-φ, to y-local, where the track crosses it.
+    const yl = yLocalOf(s);
+    if (yl) {
+      const onModule = (t) => V(localToBarrel({ x: 0, y: 0, z: 0 }, { ...placement, offset: t }));
+      staticGroup.add(lineOf([onModule(0), onModule(yl)], COLORS.dimension, 0.9, true));
+    }
+
+    // A fixed-size marker so the 2.4 mm tile can be found in the 518 mm barrel; hidden when close.
     sensorDot = dot(sensorCenter.clone(), COLORS.top, 9, 0.55);
     staticGroup.add(sensorDot);
 
@@ -259,8 +269,9 @@ function setup({ renderer, frame, getState, onPresetChange }) {
       const below = -R * K - 8;
       staticGroup.add(lineOf([new THREE.Vector3(-edgeX, below, 0), new THREE.Vector3(edgeX, below, 0)], COLORS.dimension, 0.9));
       add(`L = ${mm(2 * H)}`, 'dim', new THREE.Vector3(0, below, 0), [0.5, -0.2]);
-      if (s.showLuminous) add(`luminous region ±${mm(BARREL.luminousHalfLength)}`, 'start', new THREE.Vector3(0, -5, 0), [0.5, 0]);
-      add(`sensor ${mm(2 * SENSOR.halfX)} × ${mm(2 * SENSOR.halfY)}`, 'top', sensorCenter.clone().add(new THREE.Vector3(0, 6, 0)), [0.5, 1]);
+      if (s.showLuminous) { const d = mm(2 * BARREL.luminousHalf).replace(' mm', ''); add(`luminous region ${d} × ${d} × ${d} mm`, 'start', new THREE.Vector3(0, -5, 0), [0.5, 0]); }
+      const yLocal = yl === null ? '' : ` · y-local ${yl < 0 ? '−' : '+'}${(Math.abs(yl) / 1000).toFixed(2)} mm`;
+      add(`sensor ${mm(2 * SENSOR.halfX)} × ${mm(2 * SENSOR.halfY)}${yLocal}`, 'top', sensorCenter.clone().add(new THREE.Vector3(0, 6, 0)), [0.5, 1]);
     }
     scene.add(staticGroup);
     staticGroup.updateMatrixWorld(true); // the wheel raycast may run before the next render
@@ -269,7 +280,7 @@ function setup({ renderer, frame, getState, onPresetChange }) {
   /* ------------------------------------------------------------------ */
   function buildTrack(data) {
     const s = state();
-    const key = [s.x0, s.y0, s.z0, s.thetaX, s.thetaY, data.placement.z, s.markTop, s.markMid, s.markExit, s.showBarrelLabels, s.mode, s.charge?.key].join('|');
+    const key = [s.x0, s.y0, s.z0, s.thetaX, s.thetaY, placementKey(data.placement), s.markTop, s.markMid, s.markExit, s.showBarrelLabels, s.mode, s.charge?.key].join('|');
     if (key === trackKey) return;
     trackKey = key;
     if (trackGroup) { scene.remove(trackGroup); disposeTree(trackGroup, keep); }
@@ -278,11 +289,15 @@ function setup({ renderer, frame, getState, onPresetChange }) {
     fillPixelRgba(texData, s, SENSOR.pixelsX * SENSOR.pixelsY);
     pixelTexture.needsUpdate = true;
 
-    trackGroup.add(lineOf([V(data.vertex), V(data.top)], COLORS.approach, 0.95));
+    // From the vertex to the sensor: the helix in the 3.8 T field when the event gives pT, else straight.
+    const approach = data.helix
+      ? Array.from({ length: HELIX_SEGMENTS }, (_, i) => V(pointOnHelix(data.helix, i / HELIX_SEGMENTS))).concat(V(data.top))
+      : [V(data.vertex), V(data.top)];
+    trackGroup.add(lineOf(approach, COLORS.approach, 0.95));
     trackGroup.add(lineOf([V(data.top), V(data.exit)], COLORS.inSilicon, 1));
     trackGroup.add(dot(V(data.vertex), COLORS.approach, 8, 0.9));
     if (s.showBarrelLabels && data.vertexBehind) { // a vertex downstream of the sensor (extreme tangential slope) is not labelled
-      const label = makeLabel(`vertex z = ${signedMm(data.vertex.x)}${data.impactParameter >= 50 ? ` · d₀ ${Number((data.impactParameter / 1000).toFixed(1))} mm` : ''}${data.inLuminousRegion ? '' : ' · outside luminous z-range'}`, 'start', [0.5, 1.4]);
+      const label = makeLabel(`vertex z = ${signedMm(data.vertex.x)}${data.impactParameter >= 50 ? ` · d₀ ${Number((data.impactParameter / 1000).toFixed(1))} mm` : ''}${data.helix ? ` · ρ ${Number((data.helix.radius / 1e6).toFixed(2))} m` : ''}${data.inLuminousRegion ? '' : ' · outside the luminous region'}`, 'start', [0.5, 1.4]);
       label.position.copy(V(data.vertex));
       trackGroup.add(label);
     }
@@ -338,7 +353,14 @@ function setup({ renderer, frame, getState, onPresetChange }) {
 
   function setPreset(name) {
     preset = PRESETS[name] ? name : 'barrel';
-    if (preset === 'sensor') {
+    const fov = PRESETS[preset].fov ?? FOV;
+    if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    if (preset === 'endOn') {
+      // The barrel cross-section with some margin, centred on the beam axis at the sensor's z.
+      const tanV = Math.tan(THREE.MathUtils.degToRad(fov) / 2);
+      const half = BARREL.radius * K + 4;
+      placeCamera(new THREE.Vector3(sensorCenter.x, 0, 0), PRESETS.endOn.dir, (1.15 * half) / (tanV * Math.min(1, camera.aspect)));
+    } else if (preset === 'sensor') {
       const target = track ? V(track.data.top) : sensorCenter;
       placeCamera(target, PRESETS.sensor.dir, PRESETS.sensor.distance);
     } else {
@@ -403,12 +425,12 @@ function setup({ renderer, frame, getState, onPresetChange }) {
 
   let placedAt = null;
   function render() {
-    const data = barrelTrack(state()); // also decides which end of the barrel the sensor sits at
+    const data = barrelTrack(state()); // also decides where the sensor sits (barrelPlacement)
     buildStatic(data.placement);
     buildTrack(data);
-    // The close-up looks at the sensor: follow it when an event moves it to the other end of the barrel.
-    if (placedAt !== null && placedAt !== data.placement.z && preset === 'sensor') setPreset('sensor');
-    placedAt = data.placement.z;
+    // The close-up and the end-on view look at the sensor: follow it when an event moves the sensor.
+    if (placedAt !== null && placedAt !== placementKey(data.placement) && (preset === 'sensor' || preset === 'endOn')) setPreset(preset);
+    placedAt = placementKey(data.placement);
     dirty = true;
   }
 
@@ -423,8 +445,8 @@ function setup({ renderer, frame, getState, onPresetChange }) {
     labelRenderer.setSize(width, height);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    // The whole-barrel distance depends on the aspect ratio: frame at first, and again after a resize.
-    if (preset === 'barrel' || (first && preset !== 'custom')) setPreset(preset);
+    // The whole-barrel and end-on distances depend on the aspect ratio: frame at first, and again after a resize.
+    if (preset === 'barrel' || preset === 'endOn' || (first && preset !== 'custom')) setPreset(preset);
     dirty = true;
   }
 

@@ -2,8 +2,8 @@
 // Browser smoke test: serves the 6 bundled example events, opens the
 // 2D, 3D and barrel views in headless Chrome and checks that the page loads
 // without exceptions, shows an event, that the display-only Z stretch never
-// changes the physical trace, and that barrel tracks point away from the
-// interaction region. Needs Chrome (CHROME=/path overrides) and Node 22+.
+// changes the physical trace, and that the barrel view places the sensor from
+// y-local, bends the track back to the beam axis and frames the End-on preset. Needs Chrome (CHROME=/path overrides) and Node 22+.
 //
 //   npm run test:smoke
 import { spawn, spawnSync } from 'node:child_process';
@@ -38,12 +38,12 @@ const stretchCheck = [
   { expect: `${snapshot} === window.__before` },
   { set: { zStretch: 1 }, wait: 800, expect: `${snapshot} === window.__before` },
 ];
-// Barrel view: the track must move away from the interaction region for every example event,
-// with the sensor placed at the end of the barrel the track is heading toward.
+// Barrel view, for every example event: the track crosses the module at the event's y-local,
+// and along the beam so the vertex is at z = 0, the crossing within the 518 mm barrel.
 const barrelEvents = [0, 1, 2, 3, 4, 5].map((i) => ({
   set: { eventIndex: i },
   wait: 700,
-  expect: `(() => { const b = pixelSensorDebug.barrel; return pixelSensorDebug.event.eventIndex === ${i} && Number.isFinite(b.vertex.x) && Math.abs(b.vertex.x) < Math.abs(b.top.x) && Math.abs(b.placement.z) === 198800; })()`,
+  expect: `(() => { const b = pixelSensorDebug.barrel; return pixelSensorDebug.event.eventIndex === ${i} && Math.abs(b.top.z - pixelSensorDebug.event.truth['y-local'] * 1000) < 1e-6 && Math.abs(b.vertex.x) < 1e-6 && Math.abs(b.top.x) <= 259000; })()`,
 }));
 const closeUpOnSensor = "Math.abs(pixelSensorDebug.barrelView.cameraTarget[0] - pixelSensorDebug.barrel.top.x / 1000) < 0.5";
 const runs = [
@@ -62,14 +62,17 @@ const runs = [
     name: 'Barrel',
     url: `${base}?view=barrel`,
     steps: [...common, { expect: "pixelSensorDebug.state.view === 'barrel'" }, ...barrelEvents,
-      // The close-up must follow the sensor when stepping to an event that puts it at the other end of the barrel.
+      // The close-up must follow the sensor when stepping to an event that moves it.
       { set: { eventIndex: 0 }, wait: 700 },
       { click: '#barrelPreset [data-value=sensor]', wait: 600, expect: "pixelSensorDebug.barrelView.preset === 'sensor'" },
       { expect: closeUpOnSensor },
       { js: 'window.__end = pixelSensorDebug.barrel.placement.z, "saved"' },
-      { set: { eventIndex: 1 }, wait: 800, expect: 'pixelSensorDebug.barrel.placement.z !== window.__end' }, // really the other end
+      { set: { eventIndex: 1 }, wait: 800, expect: 'pixelSensorDebug.barrel.placement.z !== window.__end' }, // the sensor really moved
       { expect: "pixelSensorDebug.barrelView.placementZ === pixelSensorDebug.barrel.placement.z" },
-      { expect: closeUpOnSensor }],
+      { expect: closeUpOnSensor },
+      // The track is a helix from pT that reaches the beam axis; End-on looks along the beam at the sensor's z.
+      { expect: 'pixelSensorDebug.barrel.helix !== null && pixelSensorDebug.barrel.impactParameter < 1' },
+      { click: '#barrelPreset [data-value=endOn]', wait: 600, expect: "pixelSensorDebug.barrelView.preset === 'endOn' && Math.abs(pixelSensorDebug.barrelView.cameraTarget[0] - pixelSensorDebug.barrel.placement.z / 1000) < 1e-6 && Math.hypot(pixelSensorDebug.barrelView.cameraPosition[1], pixelSensorDebug.barrelView.cameraPosition[2]) < 1e-6" }],
   },
 ];
 let failed = false;

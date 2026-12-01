@@ -54,7 +54,7 @@ A user can set (x0,y0,z0) and (thetaX,thetaY) for a single particle.
 
 The 3D view uses Three.js with a perspective camera. Physical µm are mapped to scene units only in `src/sceneTransform.js`: `(x, z·stretch, −y)·0.01`, a proper rotation with no mirroring. Z is exaggerated to improve readability, and this affects the display only.
 
-No actual particle/material interaction is simulated. The line is straight, with no magnetic field, multiple scattering, or energy loss. Charge is shown only from PixelAV simulated events, which are the only data source; the illustrative Gaussian and geometric demo source were removed.
+No actual particle/material interaction is simulated. In the sensor views the line is straight; the barrel view bends it in the 3.8 T field from the event's pT (section 7). There is no multiple scattering or energy loss. Charge is shown only from PixelAV simulated events, which are the only data source; the illustrative Gaussian and geometric demo source were removed.
 
 ## 5. Future feature proposals (not implemented)
 
@@ -76,11 +76,12 @@ No actual particle/material interaction is simulated. The line is straight, with
 
 ## 7. Barrel view
 
-Source: the dimensioned barrel sketch supplied by the user (R = 30 mm, L = 400 mm, cot α = L/R = 10, luminous region ±100 mm, sensor tile 2.4 × 2.4 mm). `src/barrel.js` holds the geometry (pure, tested in `tests/barrel.test.js`) and `src/barrel3d.js` the Three.js drawing.
+Source: the dimensioned barrel sketch supplied by the user, version A (R = 30 mm, L = 518.2 mm, cot α = L/R ≈ 8.65, luminous region 1 mm, sensor tile 2.4 × 2.4 mm), chosen over version B (L = 400 mm, luminous region ±100 mm) because the dataset fits it: L = 518.0 mm, vertex spread below a few µm (see `OPEN_DECISIONS.md` §5). `src/barrel.js` holds the geometry (pure, tested in `tests/barrel.test.js`) and `src/barrel3d.js` the Three.js drawing.
 
 - Barrel frame (µm, right-handed): x along the beam, y radial toward the sensor, z tangential; the beam axis is y = z = 0. Scene scale 1 unit = 1 mm, no Z stretch.
-- The sensor group keeps its own frame and pixel addresses. Its top face (local z = 0) looks at the beam axis and silicon lies radially outward, so the particle enters the top face. The tile is flat and tangent at R.
-- The track is the PixelAV truth line of the loaded event, straight, extended backwards to its point of closest approach to the beam axis (the vertex). Reported: vertex z, impact parameter, and whether the vertex z is within ±100 mm. The transverse position is not judged against the luminous region (see below).
+- The sensor group keeps its own frame and pixel addresses. Its top face (local z = 0) looks at the beam axis and silicon lies radially outward, so the particle enters the top face. The tile lies flat in a module plane tangent to the barrel at R, placed so the track crosses the module at the event's `y-local` (r-φ, from the tangent point).
+- The track is extended backwards from the PixelAV crossing of the loaded event to its point of closest approach to the beam axis (the vertex). With the event's pT it is a helix in B = 3.8 T along the beam (`BARREL.field`): radius |pT|/(0.3·B), the PixelAV direction at the crossing, bending side −sign(pT), the beam coordinate advancing with the transverse arc length. Without pT it is a straight line. Inside the silicon it stays the PixelAV straight line. Reported in the Track panel: vertex z, impact parameter (below 1 µm with the helix), and whether the vertex is inside the luminous cube; the bending radius is on the vertex label. A helix needing half a turn or more (a track moving inward at the crossing, not in the dataset) falls back to the straight line.
+- Camera presets: whole barrel, sensor close-up, and end-on (along the beam with a 1.5° field of view, nearly orthographic, to show the bending in the transverse plane).
 - Animation uses the same progress variable as the other views: 0 is the vertex, the top-surface crossing comes at the same progress as in geometry.js, 1 is the bottom crossing. The charge-slice lock therefore still follows the particle inside the silicon.
-- Not settled by the data, each a single constant in `barrel.js` (see `OPEN_DECISIONS.md`): which sensor axis runs along the beam (`BARREL_SENSOR.alongBeam`, default x), where along the barrel the sensor sits (`BARREL_SENSOR.z`, default flush with the end), and the luminous region's transverse size (`BARREL.luminousRadius`, drawing only).
+- Placement (`barrelPlacement`, evidence in `OPEN_DECISIONS.md` §5): x along the beam (`BARREL_SENSOR.alongBeam`, supported by the data); r-φ: the track crosses the module at `y-local` (from the data, an exact helix relation); along the beam, the vertex at z = 0 with the sensor clamped to the barrel (`BARREL_SENSOR.maxZ`), because the data gives only z_hit − z_vertex; azimuth fixed at the top (not in the data). The luminous region is a 1 × 1 × 1 mm cube at the centre (`BARREL.luminousHalf`); the dataset's tracks all start at its centre point.
 - No new pixel response is added; charge is PixelAV output only.
